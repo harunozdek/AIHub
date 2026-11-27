@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { E2E_KULLANICI, E2E_SIFRE } from "./kimlik";
-import { appUrl, ayaktaSatiri, cikisYap, dagilimBolumu, dagilimDilimleri, dilimAraliklari, girisYap, HALKA_CEVRESI, izlemeleriTemizle, kayitEkle, kayitlarEkle, kullaniciEkleUi, saatOnce, durumuBekle, izlemeBolumu, saglikAdresi, saglikAyarla, sql, uygulamaEkleUi, yeniKullaniciAdi, yeniServisAdi } from "./seed";
+import { appUrl, ayaktaSatiri, cikisYap, dagilimBolumu, dagilimDilimleri, dilimAraliklari, girisYap, HALKA_CEVRESI, izlemeleriTemizle, kayitEkle, kayitlarEkle, kullaniciEkleUi, saatOnce, durumuBekle, izlemeBolumu, saglikAdresi, saglikAyarla, sql, uygulamaEkle, yeniKullaniciAdi, yeniServisAdi } from "./seed";
 
 // Spec 0002 — AC-10, Spec 0004 — AC-12 ve Spec 0005 — AC-12: yalnızca klavyeyle akış, görünür odak, WCAG 2.1 AA.
 
@@ -237,7 +237,7 @@ test.describe("Spec 0005 — izlenen uygulamalar", () => {
     await expect(form.getByLabel("Sağlık adresi")).toHaveAttribute("aria-invalid", "true");
     expect(await axeIhlalleri(page)).toEqual([]);
 
-    await uygulamaEkleUi(page, ad, saglikAdresi(`/${ad}`));
+    await uygulamaEkle(page, ad, saglikAdresi(`/${ad}`));
     await durumuBekle(page, ad, "Down");
     // Uyarı role="alert" ile duyurulur; Down kartı ve uyarı birlikte denetlenir.
     await expect(page.getByRole("alert").filter({ hasText: ad })).toBeVisible();
@@ -254,7 +254,7 @@ test.describe("Spec 0005 — izlenen uygulamalar", () => {
     const up = yeniServisAdi();
     const down = yeniServisAdi();
     await girisYap(page, "/izlenen-uygulamalar");
-    await uygulamaEkleUi(page, up, saglikAdresi(`/${up}`));
+    await uygulamaEkle(page, up, saglikAdresi(`/${up}`));
     await durumuBekle(page, up, "Ayakta");
 
     for (const tema of ["light", "dark"] as const) {
@@ -264,7 +264,7 @@ test.describe("Spec 0005 — izlenen uygulamalar", () => {
     }
 
     await saglikAyarla(`/${down}`, 503);
-    await uygulamaEkleUi(page, down, saglikAdresi(`/${down}`));
+    await uygulamaEkle(page, down, saglikAdresi(`/${down}`));
     await durumuBekle(page, down, "Down");
     for (const tema of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: tema });
@@ -291,7 +291,7 @@ test.describe("Spec 0005 — izlenen uygulamalar", () => {
     const up2 = yeniServisAdi();
     const down = yeniServisAdi();
     await girisYap(page, "/izlenen-uygulamalar");
-    await uygulamaEkleUi(page, up, saglikAdresi(`/${up}`));
+    await uygulamaEkle(page, up, saglikAdresi(`/${up}`));
     await durumuBekle(page, up, "Ayakta");
     const bolum = dagilimBolumu(page);
     const ozet = bolum.getByRole("img");
@@ -301,10 +301,10 @@ test.describe("Spec 0005 — izlenen uygulamalar", () => {
     expect(await bolum.evaluate((el) => el.closest("[aria-live]") === null && el.querySelector("[aria-live]") === null)).toBe(true);
 
     // Paylar eşit değil (2 Ayakta, 1 Down): dilimlerin uzunluğu ve yeri sıraya göre eşit bölmeden ayırt edilir (Review 2 N-1).
-    await uygulamaEkleUi(page, up2, saglikAdresi(`/${up2}`));
+    await uygulamaEkle(page, up2, saglikAdresi(`/${up2}`));
     await durumuBekle(page, up2, "Ayakta");
     await saglikAyarla(`/${down}`, 503);
-    await uygulamaEkleUi(page, down, saglikAdresi(`/${down}`));
+    await uygulamaEkle(page, down, saglikAdresi(`/${down}`));
     await durumuBekle(page, down, "Down");
     await expect(ozet).toHaveAccessibleName("Durum dağılımı: 3 uygulama; Ayakta 2, Down 1, Bilinmiyor 0");
     // Dilimler ve orta metin ekran okuyucudan gizli: özet bir kez okunur.
@@ -382,7 +382,7 @@ test("0006 AC-9 dashboard klavyeyle kullanılır, durumlar metinle belirtilir ve
   await kayitEkle({ servis, alinma: saatOnce(1), level: "Critical", message: "erisilebilirlik", exceptionType: "E2E.ErisilebilirlikException" });
   await saglikAyarla(`/${down}`, 503);
   await girisYap(page, "/izlenen-uygulamalar");
-  await uygulamaEkleUi(page, down, saglikAdresi(`/${down}`));
+  await uygulamaEkle(page, down, saglikAdresi(`/${down}`));
   try {
     await expect
       .poll(async () => {

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { appUrl, girisFormunuDoldur, girisYap, izlemeleriTemizle, kayitEkle, kayitlarEkle, saatOnce, saglikAdresi, saglikAyarla, sql, sqlInBackground, uygulamaEkleUi, yeniServisAdi } from "./seed";
+import { appUrl, girisFormunuDoldur, girisYap, izlemeleriTemizle, kayitEkle, kayitlarEkle, saatOnce, saglikAdresi, saglikAyarla, sql, sqlInBackground, uygulamaEkle, yeniServisAdi } from "./seed";
 
 // Spec 0006 — dashboard ekranı: açılış (AC-1), görünüm (AC-2 … AC-5), ayrıntıya geçiş (AC-6), boş durumlar
 // (AC-7), bölüm arızası (AC-8). Kesin sayılar Api testlerinde boş veritabanıyla kanıtlanır; burada veritabanı
@@ -96,8 +96,8 @@ test("AC-5 izlenen uygulama sayıları ve Down olanlar görünür; özet izlenen
   const down = yeniServisAdi();
   await saglikAyarla(`/${down}`, 503);
   await girisYap(page, "/izlenen-uygulamalar");
-  await uygulamaEkleUi(page, ayakta, saglikAdresi(`/${ayakta}`));
-  await uygulamaEkleUi(page, down, saglikAdresi(`/${down}`));
+  await uygulamaEkle(page, ayakta, saglikAdresi(`/${ayakta}`));
+  await uygulamaEkle(page, down, saglikAdresi(`/${down}`));
 
   const uygulamalar = bolum(page, "İzlenen uygulamalar");
   const ozet = uygulamalar.getByRole("link", { name: /Durum özeti, izlenen uygulamalar ekranında aç/ });
@@ -249,7 +249,7 @@ test("0007 CB-3 oran çubukları sayılarla orantılıdır", async ({ page }) =>
   await cokHataEkle(servis, `E2E.Oran${Date.now()}Exception`, 30);
   const ayakta = yeniServisAdi();
   await girisYap(page, "/izlenen-uygulamalar");
-  await uygulamaEkleUi(page, ayakta, saglikAdresi(`/${ayakta}`));
+  await uygulamaEkle(page, ayakta, saglikAdresi(`/${ayakta}`));
   await page.goto(appUrl("/dashboard"));
 
   // Önem dereceleri: her derecenin toplama oranı.

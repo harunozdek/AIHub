@@ -1,6 +1,6 @@
 # Spec 0014 — İzlenen uygulamalar: "Uygulama ekle" formunun kaldırılması (mini)
 
-- Status: Approved
+- Status: In progress
 - Mode: lite
 - Plan: `specs/plans/0014-plan.md`
 - Source: sohbet isteği "izlenen-uygulamalar sayfasında servis ekeleme adımını kaldır onu başka bir yerde yapacagız" (harun.ozdek, 2026-11-27); triage: CHANGE (0005'in ekleme akışı, 0012'nin ve 0013'ün ekran düzeni değişir).

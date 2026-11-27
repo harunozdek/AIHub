@@ -608,12 +608,13 @@ test("0013 CB-1 CB-2 grafik üç durumu oranlarıyla ve simgelerin renkleriyle g
   const bolum = dagilimBolumu(page);
   await expect(bolum.getByRole("heading", { level: 2 })).toHaveText("Durum dağılımı");
 
-  // Yer: formun altında, Ayakta ve Down bölümlerinin üstünde (DOM'da da önce).
-  const formKutu = (await page.getByRole("form", { name: "Uygulama ekle" }).boundingBox())!;
+  // Yer: sayfa başlığının altında (Spec 0014 0013 CB-1'in "formun altında" ifadesinin yerini alır; form yok), Ayakta ve
+  // Down bölümlerinin üstünde (DOM'da da önce).
+  const baslikKutu = (await page.getByRole("heading", { level: 1, name: "İzlenen uygulamalar" }).boundingBox())!;
   const grafikKutu = (await bolum.boundingBox())!;
   const ayaktaKutu = (await izlemeBolumu(page, "Ayakta").boundingBox())!;
   const downKutu = (await izlemeBolumu(page, "Down").boundingBox())!;
-  expect(formKutu.y + formKutu.height).toBeLessThanOrEqual(grafikKutu.y);
+  expect(baslikKutu.y + baslikKutu.height).toBeLessThanOrEqual(grafikKutu.y);
   expect(grafikKutu.y + grafikKutu.height).toBeLessThanOrEqual(Math.min(ayaktaKutu.y, downKutu.y));
   const bolgeler = await page.locator("section[aria-label]").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
   expect(bolgeler.indexOf("Durum dağılımı")).toBeLessThan(bolgeler.indexOf("Down"));
@@ -800,7 +801,8 @@ async function yerlesimDogru(page: Page) {
     const grafik = main.querySelector('section[aria-label="Durum dağılımı"]')!;
     const ust = grafik.getBoundingClientRect().top;
     return [...main.querySelectorAll<HTMLElement>("*")]
-      .filter((el) => !el.contains(grafik) && !grafik.contains(el) && el.offsetHeight > 0 && el.offsetWidth > 0)
+      // Yalnızca ekran okuyucuya yazılan duyuru (`sr-only`, 1×1 px kırpılmış) görünür öğe sayılmaz.
+      .filter((el) => !el.contains(grafik) && !grafik.contains(el) && el.offsetHeight > 1 && el.offsetWidth > 1)
       .filter((el) => {
         const r = el.getBoundingClientRect();
         return r.top >= h1.bottom && r.bottom <= ust;

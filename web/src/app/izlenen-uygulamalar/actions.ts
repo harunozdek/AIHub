@@ -1,25 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { addMonitoredApp, removeMonitoredApp, updateMonitoredApp, type FieldErrors } from "@/lib/api-client";
+import { removeMonitoredApp, updateMonitoredApp, type FieldErrors } from "@/lib/api-client";
 
 const PAGE = "/izlenen-uygulamalar";
 
 export type AppFormState = { errors?: FieldErrors; message?: string; saved?: string };
 
-/** Uygulama ekleme (Spec 0005, R-1–R-3, AC-2, AC-3, AC-11). Alan hataları backend'den alan adlarıyla gelir. */
-export async function uygulamaEkleAction(_previous: AppFormState, form: FormData): Promise<AppFormState> {
-  const input = {
-    serviceName: String(form.get("serviceName") ?? ""),
-    healthUrl: String(form.get("healthUrl") ?? ""),
-  };
-  const result = await addMonitoredApp(input, PAGE);
-  if (result.ok) {
-    revalidatePath(PAGE);
-    return { saved: input.serviceName.trim() };
-  }
-  return failure(result);
-}
+// Uygulama ekleme action'ı yoktur (Spec 0014, CB-1, E-2): panelde ekleme yolu kalmaz. Ekleme yeteneği ve kuralları
+// backend'de kalır; yeni ekleme yeri ayrı bir spec'tir.
 
 /** Sağlık adresinin değişimi (Spec 0005, AC-9): adres değiştiyse durum Bilinmiyor'a döner; aynı adres değişiklik sayılmaz. */
 export async function uygulamaDuzenleAction(_previous: AppFormState, form: FormData): Promise<AppFormState> {

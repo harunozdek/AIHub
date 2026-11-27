@@ -206,10 +206,6 @@ export function listMonitoredApps(returnTo: string) {
   return get<MonitoredApp[]>("/api/monitored-apps", returnTo);
 }
 
-export function addMonitoredApp(input: { serviceName: string; healthUrl: string }, returnTo: string) {
-  return request<{ id: string }>("POST", "/api/monitored-apps", returnTo, input);
-}
-
 export function updateMonitoredApp(id: string, healthUrl: string, returnTo: string) {
   return request<null>("PUT", `/api/monitored-apps/${encodeURIComponent(id)}`, returnTo, { healthUrl });
 }

@@ -37,7 +37,8 @@ function useGenisEkran() {
  * görünen sırayla aynıdır (plan 0012, risk 4). Dar ekranda Ayakta uygulamaları da kart olur (Review 1 F-4).
  *
  * İlk veri sunucudan gelir (ilk açılış, yükleniyor ve hata 0005'teki gibi). Sonra liste 10 sn'de bir ve sekme yeniden
- * görünür olunca `/durum/uygulamalar`'dan okunur (CB-6; plan 0012, risk 7). Ekleme, düzenleme ve çıkarmadan sonra
+ * görünür olunca `/durum/uygulamalar`'dan okunur (CB-6; plan 0012, risk 7). Düzenleme ve çıkarmadan sonra (ekranda ekleme
+ * yoktur, Spec 0014)
  * sunucunun yeni verisi hemen alınır; ondan önce başlamış bir yoklamanın sonucu atılır (E-5).
  *
  * Satırdaki iş (açık form, taslak değer, hata, odak ve imleç) satırın dışında, uygulama kimliğine bağlı tutulur: uygulama bölüm
@@ -143,10 +144,8 @@ export function UygulamaListesi({ ilk }: { ilk: EkranUygulamasi[] }) {
 
       {uygulamalar.length === 0 ? (
         <div role="status" className="rounded border border-dashed border-zinc-300 p-10 text-center dark:border-zinc-700">
+          {/* Spec 0014, CB-3: ekranda ekleme yolu yok; boş durum bir forma ya da başka ekrana yönlendirmez. */}
           <p className="font-medium">Henüz izlenen uygulama yok</p>
-          <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-            Yukarıdaki &ldquo;Uygulama ekle&rdquo; formuyla bir ServiceName ve sağlık adresi girin.
-          </p>
         </div>
       ) : (
         <>

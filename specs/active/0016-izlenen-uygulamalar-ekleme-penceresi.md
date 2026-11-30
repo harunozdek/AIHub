@@ -23,6 +23,7 @@
   - **S-7:** Tasarım bağlantısı yok.
 - Self-critique kararları (harun.ozdek, 2026-11-30), önerilerle kabul edildi: **E-1** başarı mesajı başlık satırında, + düğmesinin solunda; pencere yeniden açılınca kalkar, süreyle kaybolmaz (CB-4); **E-2** "başlık satırı" başlık, + düğmesi ve başarı mesajından oluşur, 0014 CB-2'deki sıra bu satırla devam eder (CB-2); **E-3** pencere açıkken ekran güncellenir ya da Down uyarısı belirirse pencere, girilen değerler ve odak kaybolmaz (CB-3); **E-4** kayıt sırasında oturum düşerse mevcut davranış: giriş ekranına yönlenir (PB-3); **E-5** başarıdan sonra odak + düğmesine döner, mesaj ayrıca duyurulur (CB-5); **E-6** test değişikliği yalnızca Supersedes satırlarıyla eşleşerek (Out of scope); **E-7** split gerekmez.
 - Spec onayı: harun.ozdek, 2026-11-30.
+- Spec değişikliği (review 1 triage F-1; onay: harun.ozdek, 2026-11-30): CB-3'e "kayıt sürerken pencere kapatılamaz; yine de kapanırsa başarı mesajı görünür" eklendi.
 
 ## Intent
 Operasyon ekibi uygulama eklemeyi, izlediği listenin bulunduğu ekrandan yapmak istiyor; ayrı bir menü
@@ -47,6 +48,8 @@ değişmez; rol ayrımı yapılmaz.
   "Vazgeç" ya da × pencereyi kapatır; pencere dışına tıklamak kapatmaz. Kapanınca girilen değerler
   atılır; yeniden açılınca alanlar boştur. Kapanınca odak + düğmesine döner. Pencere açıkken liste
   güncellenir ya da Down uyarısı belirirse pencere açık kalır; girilen değerler ve odak kaybolmaz (E-3).
+  Kayıt sürerken ("Kaydediliyor…") "Vazgeç" ve × devre dışıdır, Esc pencereyi kapatmaz; pencere yine de
+  kapanırsa (tarayıcı sınırı) ve kayıt başarılı olursa başarı mesajı başlık satırında görünür (review 1 F-1).
 - [ ] CB-4 — **Kayıt:** Kurallara uyan değerlerle "Kaydet" seçilince uygulama izlemeye alınır.
   - Kaydedilirken düğme "Kaydediliyor…" yazar ve ikinci kez seçilemez.
   - Ardından pencere kapanır; uygulama listede sayfa yenilenmeden Bilinmiyor durumuyla Ayakta

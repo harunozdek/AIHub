@@ -24,6 +24,7 @@ export function EklemePenceresi() {
   const artiRef = useRef<HTMLButtonElement>(null);
   const [acik, setAcik] = useState(false);
   const [mesaj, setMesaj] = useState("");
+  const [kaydediliyor, setKaydediliyor] = useState(false);
 
   // Pencerenin içeriği yalnızca açıkken çizilir: kapalıyken ekranda (gizli de olsa) form ya da alan yoktur (CB-2) ve
   // her açılış boş bir formla başlar (CB-3). İçerik çizildikten sonra pencere modal açılır, odak ServiceName'e gider.
@@ -45,6 +46,7 @@ export function EklemePenceresi() {
 
   function kapandi() {
     setAcik(false);
+    setKaydediliyor(false);
     artiRef.current?.focus();
   }
 
@@ -67,9 +69,18 @@ export function EklemePenceresi() {
     }
   }
 
+  /**
+   * Başarı bildirimi pencere içeriğinden bağımsızdır: içerik kapanınca kalksa da gönderim sürer ve sonucu buraya gelir;
+   * pencere bir şekilde kapanmışsa da mesaj görünür (review 1 F-1).
+   */
   function kaydedildi(ad: string) {
     setMesaj(`${ad} izlemeye alındı.`);
     kapat();
+  }
+
+  /** Kayıt sürerken Esc pencereyi kapatmaz (review 1 F-1). */
+  function iptalEdilince(e: React.SyntheticEvent<HTMLDialogElement>) {
+    if (kaydediliyor) e.preventDefault();
   }
 
   return (
@@ -93,6 +104,7 @@ export function EklemePenceresi() {
         ref={pencereRef}
         aria-labelledby="ekle-baslik"
         onClose={kapandi}
+        onCancel={iptalEdilince}
         onKeyDown={tabDongusu}
         className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded border border-zinc-300 bg-white p-4 text-zinc-900 backdrop:bg-black/50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
       >
@@ -100,11 +112,11 @@ export function EklemePenceresi() {
           <>
             <div className="mb-4 flex items-center justify-between gap-2">
               <h2 id="ekle-baslik" className="text-lg font-semibold">Uygulama ekle</h2>
-              <button type="button" onClick={kapat} aria-label="Kapat" className="h-10 w-10 shrink-0 rounded text-xl hover:bg-zinc-100 dark:hover:bg-zinc-800">
+              <button type="button" onClick={kapat} disabled={kaydediliyor} aria-label="Kapat" className="h-10 w-10 shrink-0 rounded text-xl hover:bg-zinc-100 disabled:opacity-60 dark:hover:bg-zinc-800">
                 <span aria-hidden="true">×</span>
               </button>
             </div>
-            <EklemeFormu onKaydedildi={kaydedildi} onVazgec={kapat} />
+            <EklemeFormu onKaydedildi={kaydedildi} onVazgec={kapat} onKaydediliyor={setKaydediliyor} />
           </>
         )}
       </dialog>
@@ -115,19 +127,33 @@ export function EklemePenceresi() {
 /**
  * Penceredeki form (Spec 0016, CB-4, CB-5). Her açılışta yeniden kurulur. Reddedilen kayıtta değerler alanlarda kalır
  * (`key` + `defaultValue`; plan 0016 risk 5), odak ilk hatalı alana, alan hatası yoksa ServiceName'e gider; genel mesaj
- * her sonuçta yeniden kurulur ki aynı mesaj yeniden duyurulsun.
+ * her sonuçta yeniden kurulur ki aynı mesaj yeniden duyurulsun. Başarı, gönderimin kendisinde üst bileşene bildirilir:
+ * içerik kalksa da bildirim kaybolmaz (review 1 F-1). Kayıt sürerken "Vazgeç" devre dışıdır ve durum üst bileşene
+ * bildirilir (× ve Esc için).
  */
-function EklemeFormu({ onKaydedildi, onVazgec }: { onKaydedildi: (ad: string) => void; onVazgec: () => void }) {
-  const [state, action, pending] = useActionState<EklemeState, FormData>(uygulamaEkleAction, { deneme: 0 });
+function EklemeFormu({
+  onKaydedildi,
+  onVazgec,
+  onKaydediliyor,
+}: {
+  onKaydedildi: (ad: string) => void;
+  onVazgec: () => void;
+  onKaydediliyor: (kaydediliyor: boolean) => void;
+}) {
+  const [state, action, pending] = useActionState<EklemeState, FormData>(async (onceki, form) => {
+    const sonuc = await uygulamaEkleAction(onceki, form);
+    if (sonuc.saved) onKaydedildi(sonuc.saved);
+    return sonuc;
+  }, { deneme: 0 });
   const formRef = useRef<HTMLFormElement>(null);
-  const bildir = useEffectEvent(onKaydedildi);
+  const durumBildir = useEffectEvent(onKaydediliyor);
 
   useEffect(() => {
-    if (state.deneme === 0) return;
-    if (state.saved) {
-      bildir(state.saved);
-      return;
-    }
+    durumBildir(pending);
+  }, [pending]);
+
+  useEffect(() => {
+    if (state.deneme === 0 || state.saved) return;
     const form = formRef.current;
     const hedef = form?.querySelector<HTMLInputElement>("input[aria-invalid=true]") ?? form?.querySelector<HTMLInputElement>("#ekle-serviceName");
     hedef?.focus();
@@ -162,7 +188,7 @@ function EklemeFormu({ onKaydedildi, onVazgec }: { onKaydedildi: (ad: string) =>
         {state.message && <p key={state.deneme} role="alert" className="text-sm text-red-700 dark:text-red-300">{state.message}</p>}
       </div>
       <div className="flex flex-wrap justify-end gap-2">
-        <button type="button" onClick={onVazgec} className={ikincil}>Vazgeç</button>
+        <button type="button" onClick={onVazgec} disabled={pending} className={`${ikincil} disabled:opacity-60`}>Vazgeç</button>
         <button type="submit" disabled={pending} className="rounded bg-blue-700 px-4 py-2 text-sm text-white hover:bg-blue-800 disabled:opacity-60">
           {pending ? "Kaydediliyor…" : "Kaydet"}
         </button>

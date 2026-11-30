@@ -255,6 +255,41 @@ test("0016 CB-3 pencere açıkken liste güncellenir, değerler ve odak kalır",
   expect(await odaktaMi(adresAlani(page)), "odak kaybolmaz").toBe(true);
 });
 
+// Spec 0016, CB-3 (review 1 F-1): kayıt sürerken Vazgeç ve × devre dışı, Esc kapatmaz; pencere yine de kapanırsa
+// (tarayıcı sınırı) başarılı kaydın mesajı başlık satırında görünür.
+test("0016 CB-3 kayıt sürerken pencere kapatılamaz; yine de kapanırsa başarı mesajı görünür", async ({ page }) => {
+  const ilk = yeniServisAdi();
+  const ikinci = yeniServisAdi();
+  await saglikAyarla(`/${ilk}`, 200, 5_000);
+  await saglikAyarla(`/${ikinci}`, 200, 5_000);
+  await girisYap(page, EKRAN);
+  const gonderim = (url: URL) => url.pathname === EKRAN;
+  await page.route(gonderim, async (route) => {
+    if (route.request().method() === "POST") await new Promise((r) => setTimeout(r, 2_000));
+    await route.continue();
+  });
+
+  await ac(page);
+  await kaydetIle(page, ilk, saglikAdresi(`/${ilk}`));
+  await expect(kaydet(page)).toHaveText("Kaydediliyor…");
+  await expect(pencere(page).getByRole("button", { name: "Vazgeç" })).toBeDisabled();
+  await expect(pencere(page).getByRole("button", { name: "Kapat" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(pencere(page), "Esc kayıt sürerken kapatmaz").toBeVisible();
+  await expect(pencere(page)).toHaveCount(0);
+  await expect(basariMesaji(page, ilk)).toBeVisible();
+
+  // Tarayıcı yine de kapatırsa (ör. kullanıcı etkileşimi olmadan gelen ikinci Esc): kayıt tamamlanınca mesaj görünür.
+  await ac(page);
+  await kaydetIle(page, ikinci, saglikAdresi(`/${ikinci}`));
+  await expect(kaydet(page)).toHaveText("Kaydediliyor…");
+  await page.locator("dialog").evaluate((d: HTMLDialogElement) => d.close());
+  await expect(pencere(page)).toHaveCount(0);
+  await expect(basariMesaji(page, ikinci)).toBeVisible();
+  await expect(ayaktaSatiri(page, ikinci)).toHaveCount(1);
+  await page.unroute(gonderim);
+});
+
 // Spec 0016, CB-4: Kaydediliyor… ve ikinci seçim yok; pencere kapanır, uygulama listede Bilinmiyor durumuyla, başlık
 // satırında mesaj; mesaj pencere yeniden açılınca kalkar (E-1).
 test("0016 CB-4 kayıt: Kaydediliyor…, pencere kapanır, listede Bilinmiyor, başlık satırında mesaj", async ({ page }) => {

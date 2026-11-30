@@ -24,6 +24,7 @@
 - Self-critique kararları (harun.ozdek, 2026-11-30), önerilerle kabul edildi: **E-1** başarı mesajı başlık satırında, + düğmesinin solunda; pencere yeniden açılınca kalkar, süreyle kaybolmaz (CB-4); **E-2** "başlık satırı" başlık, + düğmesi ve başarı mesajından oluşur, 0014 CB-2'deki sıra bu satırla devam eder (CB-2); **E-3** pencere açıkken ekran güncellenir ya da Down uyarısı belirirse pencere, girilen değerler ve odak kaybolmaz (CB-3); **E-4** kayıt sırasında oturum düşerse mevcut davranış: giriş ekranına yönlenir (PB-3); **E-5** başarıdan sonra odak + düğmesine döner, mesaj ayrıca duyurulur (CB-5); **E-6** test değişikliği yalnızca Supersedes satırlarıyla eşleşerek (Out of scope); **E-7** split gerekmez.
 - Spec onayı: harun.ozdek, 2026-11-30.
 - Spec değişikliği (review 1 triage F-1; onay: harun.ozdek, 2026-11-30): CB-3'e "kayıt sürerken pencere kapatılamaz; yine de kapanırsa başarı mesajı görünür" eklendi.
+- Spec değişikliği (review 1 triage F-2 ve review 2 triage N-2; onay: harun.ozdek, 2026-11-30): E-1 ve CB-4'e dar ekran istisnası (md altında mesaj başlık satırının içinde alt satırda) ve "eski gönderimin sonucu yeniden açılan pencereyi kapatmaz" eklendi.
 
 ## Intent
 Operasyon ekibi uygulama eklemeyi, izlediği listenin bulunduğu ekrandan yapmak istiyor; ayrı bir menü
@@ -55,7 +56,9 @@ değişmez; rol ayrımı yapılmaz.
   - Ardından pencere kapanır; uygulama listede sayfa yenilenmeden Bilinmiyor durumuyla Ayakta
     bölümünde görünür (0012'deki gibi ekleyen yazmaz); başlık satırında, + düğmesinin solunda
     "<ServiceName> izlemeye alındı." mesajı görünür. Mesaj süreyle kaybolmaz; pencere yeniden açılınca
-    kalkar (E-1).
+    kalkar (E-1). Dar ekranda (md altı) mesaj başlık satırının içinde, başlık ile + düğmesinin altındaki
+    satırdadır; geniş ekranda + düğmesinin solundadır (review 1 F-2). Bir gönderimin sonucu, pencere o sırada
+    yeniden açılmışsa yeni pencereyi kapatmaz ve mesaj açık pencerenin arkasında gösterilmez (review 2 N-2).
   - Reddedilen kayıtta (geçersiz ServiceName ve 0005 AC-3'teki kural dışı adresler alan yanında; zaten
     izlenen ServiceName ServiceName alanının yanında; 200 sınırında 0005 AC-11'deki neden; sistem yanıt
     vermezken "İşlem şu anda yapılamıyor. Lütfen biraz sonra yeniden deneyin.") pencere açık kalır,

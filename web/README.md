@@ -83,9 +83,9 @@ Tarayıcıda `http://localhost:3000` adresini açın ve ilk yönetici hesabıyla
 kullanıcıları "Kullanıcılar" ekranından ekleyin.
 
 "İzlenen uygulamalar" ekranı izleme, düzenleme ve izlemeden çıkarma içindir; bu ekranda uygulama
-eklenmez (Spec 0014). Eklemenin yeni yeri ayrı bir spec'tir; o gelene kadar panelden uygulama
-eklenemez. Backend'in ekleme ucu ve kuralları (ServiceName tekliği, adres kuralları, 200 sınırı)
-yerindedir.
+eklenmez (Spec 0014). Uygulama, üst menüdeki "Uygulama ekle" ekranından (`/uygulama-ekle`) eklenir;
+panelde başka ekleme yolu yoktur (Spec 0015). Kurallar (ServiceName tekliği, adres kuralları, 200
+sınırı) backend'dedir; ekran alan hatalarını ve mesajları backend'den alır.
 
 Girişten sonra ve kök adreste **Dashboard** açılır (Spec 0006): son 24 saatin önem derecesi
 sayıları, en çok hata üreten servisler, en sık exception türleri ve izlenen uygulamaların durumu.

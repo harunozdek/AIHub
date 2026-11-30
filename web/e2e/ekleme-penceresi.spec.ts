@@ -334,7 +334,9 @@ test("0016 CB-4 kayıt: Kaydediliyor…, pencere kapanır, listede Bilinmiyor, b
     }
     await route.continue();
   };
-  await page.route((url) => url.pathname === EKRAN, yavaslat);
+  // unroute aynı eşleştirici başvurusuyla kaldırır (review 1 F-3).
+  const gonderimAdresi = (url: URL) => url.pathname === EKRAN;
+  await page.route(gonderimAdresi, yavaslat);
   await ac(page);
   await kaydetIle(page, ilk, saglikAdresi(`/${ilk}`));
   await expect(kaydet(page)).toHaveText("Kaydediliyor…");
@@ -343,7 +345,7 @@ test("0016 CB-4 kayıt: Kaydediliyor…, pencere kapanır, listede Bilinmiyor, b
 
   await expect(pencere(page)).toHaveCount(0);
   expect(gonderim, "ikinci seçim gönderim yapmaz").toBe(1);
-  await page.unroute((url) => url.pathname === EKRAN, yavaslat);
+  await page.unroute(gonderimAdresi, yavaslat);
   await expect(basariMesaji(page, ilk)).toBeVisible();
   const mesaj = (await basariMesaji(page, ilk).boundingBox())!;
   const dugme = (await arti(page).boundingBox())!;
@@ -360,6 +362,7 @@ test("0016 CB-4 kayıt: Kaydediliyor…, pencere kapanır, listede Bilinmiyor, b
   await expect(pencere(page)).toHaveCount(0);
   await expect(basariMesaji(page, ikinci)).toBeVisible();
   await expect(ayaktaSatiri(page, ikinci)).toHaveCount(1);
+  expect(gonderim, "yavaşlatma kaldırıldı: ikinci kayıt sayılmaz").toBe(1);
 });
 
 // Spec 0016, CB-4: geçersiz ServiceName, kural dışı adresler ve zaten izlenen ServiceName alan yanında; pencere açık

@@ -57,6 +57,10 @@ docker compose down -v        # durdur ve veriyi sil
   <http://localhost:15672> (`.env`'deki kullanıcıyla giriş yapılır).
 - Port doluysa `.env`'de `RABBITMQ_AMQP_PORT` / `RABBITMQ_MANAGEMENT_PORT` değerlerini değiştirin.
   Mesaj portunu değiştirdiyseniz backend'deki `RabbitMq:Port`'u da aynı değere ayarlayın.
+- Kullanıcı adı ve şifre yalnızca veri volume'u **ilk oluşturulurken** uygulanır. Sonradan `.env`'de
+  değiştirirseniz aracı eski bilgilerle açılır ve giriş 401 döner. Bu durumda ya `docker compose down -v`
+  ile veriyi silip yeniden başlatın ya da şifreyi aracıda değiştirin:
+  `docker compose exec rabbitmq rabbitmqctl change_password <kullanıcı> <yeni şifre>`.
 
 **Aracıyı doğrulama** (tek komut; `.env` yüklü bir kabukta):
 

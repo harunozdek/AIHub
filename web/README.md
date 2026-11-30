@@ -62,12 +62,16 @@ docker compose down -v        # durdur ve veriyi sil
   ile veriyi silip yeniden başlatın ya da şifreyi aracıda değiştirin:
   `docker compose exec rabbitmq rabbitmqctl change_password <kullanıcı> <yeni şifre>`.
 
-**Aracıyı doğrulama** (tek komut; `.env` yüklü bir kabukta):
+**Aracıyı doğrulama** (tek komut, kabuktan bağımsız; container'ın içinde koşar):
 
 ```bash
-set -a; . ./.env; set +a
-curl -fsS -u "$RABBITMQ_USER:$RABBITMQ_PASSWORD" "http://127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}/api/whoami"
+docker compose exec rabbitmq rabbitmq-diagnostics -q check_port_connectivity
 ```
+
+Kimlik bilgisini de doğrulamak için yönetim arayüzüne `.env`'deki kullanıcıyla giriş yapın ya da Git
+Bash'te `curl -fsS -u '<kullanıcı>:<şifre>' http://127.0.0.1:15672/api/whoami` çalıştırın. Şifreyi tek
+tırnak içinde yazın. `.env`'i kabuğa `source` etmeyin: `$`, boşluk, `#` ya da tırnak içeren bir şifreyi
+kabuk Compose'dan farklı yorumlar.
 
 **Backend'de açma.** Sunucu, port ve sanal host `appsettings.Development.json`'dadır. Açma anahtarı,
 kullanıcı adı ve şifre sırdır ve user-secrets ile verilir. Backend `.env`'i okumaz; `.env`'deki

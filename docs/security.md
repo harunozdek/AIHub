@@ -16,6 +16,18 @@
 
 - **Ingestion (`POST /api/logs`, makine istemcileri):** servis başına **API anahtarı**. Anahtar
   veritabanında yalnızca **hash** olarak durur, ham değer bir kez gösterilir; iptal anında etkilidir.
+  - **Anahtar yönetimi (Spec 0017):** Anahtar yalnızca panelin "Log kaynakları" ekranından üretilir:
+    `aih_` + 24 rastgele baytın hex'i (192 bit). `aih_` öneki, anahtar bir log içeriğine düşerse maskelenmesini
+    sağlar (BR-3). Ham anahtar yalnızca ekleme ve yenileme yanıtında bir kez döner (`Cache-Control: no-store`);
+    liste yanıtında, hata mesajlarında ve süreç logunda yer almaz.
+  - Bir log kaynağının en fazla bir aktif anahtarı vardır. "Anahtarı yenile" o ServiceName'in bütün aktif
+    anahtarlarını iptal edip tek yeni anahtar üretir; "Anahtarı iptal et" hepsini kapatır. İki işlem de kaynak
+    satırının kilidi altında, tek veritabanı işleminde yapılır.
+  - Kabul edilen risk (V1): kesintisiz anahtar geçişi yoktur; yenileme/iptalden sonra uygulama yeni anahtar
+    kendisine girilene kadar log gönderemez. Kopyalanmadan kapatılan anahtar geri getirilemez, yenisi üretilir.
+  - Spec 0017'den önce veritabanına elle eklenmiş anahtarlar migration'da bir kez "Sistem" adıyla kaynak olarak
+    aktarıldı. Bundan sonra elle eklenen bir anahtar çalışır ama ekranda görünmez; anahtarı elle eklemek
+    desteklenen bir yol değildir (plan 0017, risk 3).
 - **Panel (`web/`, insanlar):** AIHub'ın kendi kullanıcı hesapları, kullanıcı adı ve şifre (ADR 0002,
   Spec 0004).
   - **Şifre saklama:** Şifre yalnızca PBKDF2-HMAC-SHA256 (600.000 tur, 16 bayt tuz) hash'i olarak

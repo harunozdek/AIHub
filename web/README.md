@@ -37,6 +37,50 @@ docker run -d --name aihub-dev-redis -p 6379:6379 redis:7-alpine
 
 İkisinde de bağlantı dizesini buna göre yazın.
 
+### RabbitMQ (isteğe bağlı, Spec 0019)
+
+Backend'de RabbitMQ yalnızca yapılandırılmıştır; henüz onu kullanan bir özellik yoktur. Çalıştırmazsanız
+hiçbir şey bozulmaz: geliştirme ayarında RabbitMQ kapalıdır (`RabbitMq:Enabled=false`).
+
+**Aracıyı başlatma.** Repo kökünden:
+
+```bash
+cp .env.example .env          # RABBITMQ_USER ve RABBITMQ_PASSWORD'ü doldurun (.env git'e girmez)
+docker compose up -d          # başlat
+docker compose down           # durdur (kuyruklar ve kalıcı mesajlar volume'da kalır)
+docker compose down -v        # durdur ve veriyi sil
+```
+
+- Kullanıcı adı ya da şifre tanımsızsa `docker compose up` eksik değişkenin adını yazarak durur. Aracı
+  varsayılan `guest` hesabıyla açılmaz.
+- Portlar yalnızca `127.0.0.1`'e açılır: mesaj portu 5672, yönetim arayüzü
+  <http://localhost:15672> (`.env`'deki kullanıcıyla giriş yapılır).
+- Port doluysa `.env`'de `RABBITMQ_AMQP_PORT` / `RABBITMQ_MANAGEMENT_PORT` değerlerini değiştirin.
+  Mesaj portunu değiştirdiyseniz backend'deki `RabbitMq:Port`'u da aynı değere ayarlayın.
+
+**Aracıyı doğrulama** (tek komut; `.env` yüklü bir kabukta):
+
+```bash
+set -a; . ./.env; set +a
+curl -fsS -u "$RABBITMQ_USER:$RABBITMQ_PASSWORD" "http://127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}/api/whoami"
+```
+
+**Backend'de açma.** Sunucu, port ve sanal host `appsettings.Development.json`'dadır. Açma anahtarı,
+kullanıcı adı ve şifre sırdır ve user-secrets ile verilir. Backend `.env`'i okumaz; `.env`'deki
+değerleri buraya ayrıca yazın:
+
+```bash
+cd src/AIHub.Api
+dotnet user-secrets set "RabbitMq:Enabled" "true"
+dotnet user-secrets set "RabbitMq:UserName" "<.env'deki RABBITMQ_USER>"
+dotnet user-secrets set "RabbitMq:Password" "<.env'deki RABBITMQ_PASSWORD>"
+```
+
+- RabbitMQ açıkken bir ayar geçersizse API başlamaz. Hata mesajı geçersiz alanın adını söyler
+  (boş sunucu, 1–65535 dışında port, boş kullanıcı adı ya da şifre).
+- Aracı çalışmıyorsa API yine açılır ve `/health` etkilenmez. Bağlantı ilk kullanımda kurulur.
+- Kapatmak için: `dotnet user-secrets remove "RabbitMq:Enabled"`.
+
 ### 2. API (`http://localhost:5009`)
 
 Bağlantı dizeleri, oturum token'ının imza anahtarı ve ilk yönetici hesabı sır sayılır.

@@ -22,7 +22,7 @@ Teslim iki parçadır, tek depoda: **.NET 10 backend** (`src/`) ve **Next.js yö
 |---|---|---|
 | `src/AIHub.Domain` | Entity'ler, değer tipleri, iş kuralları — çerçevesiz, bağımlılıksız | LogEntry ve LogLevel'ın anlamı, domain invariant'ları |
 | `src/AIHub.Application` | Kullanım senaryoları ve dış dünya arayüzleri (`IAiAnalysisService`, repository arayüzleri) | İş akışı kararları: ingestion işleme, analiz tetikleme |
-| `src/AIHub.Infrastructure` | Arayüzlerin somut uygulamaları: EF Core + PostgreSQL, Redis Stream, AI sağlayıcı istemcisi | Kalıcılık şeması, migration'lar, dış sistem erişimi |
+| `src/AIHub.Infrastructure` | Arayüzlerin somut uygulamaları: EF Core + PostgreSQL, Redis Stream, RabbitMQ bağlantı kaydı (Spec 0019), AI sağlayıcı istemcisi | Kalıcılık şeması, migration'lar, dış sistem erişimi |
 | `src/AIHub.Api` | HTTP yüzeyi: uç noktalar, kimlik doğrulama, global exception middleware, DI kablolaması | Dışa açık istek/yanıt sözleşmesi |
 | `web/` | Next.js (App Router) + TypeScript + Tailwind yönetim paneli | Panel arayüzü ve istemci tarafı durumu |
 | `tests/` | xUnit test projeleri; `src/` yapısını aynalar | — |
@@ -118,6 +118,16 @@ Teslim iki parçadır, tek depoda: **.NET 10 backend** (`src/`) ve **Next.js yö
   - Sınır: backend tamamen çökerse ya da PostgreSQL erişilemezse Down kaydedilemez ve gösterilemez
     (durum PostgreSQL'dedir); panel 0005'in "durum güncellenemedi" notunu gösterir. Tam çöküş için
     dışarıdan izleme ayrı bir iştir.
+- **RabbitMQ (Spec 0019):** Yalnızca altyapı ve yapılandırma; henüz kullanan bileşen yok, log ingestion
+  Redis Stream'de kalır.
+  - `RabbitMq` bölümü varsayılan kapalıdır (`Enabled`). Kapalıysa hiçbir şey doğrulanmaz ve kaydedilmez.
+    Açıksa ayarlar açılışta doğrulanır; geçersiz alan açılışı alan adıyla durdurur, şifre mesaja girmez.
+  - Geçerliyse `Infrastructure` `RabbitMQ.Client`'in `IConnectionFactory`'sini kaydeder. Açılışta bağlantı
+    açılmaz: aracı çalışmıyorken backend açılır. RabbitMQ `/health`'e girmez.
+  - İlk kullanan spec `Application`'da kendi arayüzünü tanımlar (ör. bir yayıncı). `Application` ve `Api`
+    RabbitMQ.Client tiplerini görmez (FD-2, FD-4).
+  - Yerel aracı depo kökündeki `compose.yaml` ile çalışır; portlar yalnızca loopback'e açılır, kimlik
+    bilgileri depoya girmeyen `.env`'dedir (`web/README.md`).
 - **Panel BFF desenindedir:** Giriş (server action) ve backend çağrıları Next.js sunucusunda yürür
   (server action, middleware, server component). Şifre doğrulaması ve oturum token'ının imzası
   backend'dedir (ADR 0002). Tarayıcı backend'i hiç çağırmaz ve token görmez;

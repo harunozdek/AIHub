@@ -80,14 +80,16 @@ public sealed class RabbitMqAyarTestleri
         Assert.False(FabrikaKayitli(Kaydet(ayarlar)));
     }
 
-    [Fact]
-    public void AC7_Kapaliyken_gecersiz_alanlar_dogrulanmaz()
+    [Theory]
+    [InlineData("0")]
+    [InlineData("abc")]
+    public void AC7_Kapaliyken_gecersiz_alanlar_dogrulanmaz(string port)
     {
         var services = Kaydet(new()
         {
             ["RabbitMq:Enabled"] = "false",
             ["RabbitMq:Host"] = "",
-            ["RabbitMq:Port"] = "0",
+            ["RabbitMq:Port"] = port,
             ["RabbitMq:Password"] = "",
         });
 

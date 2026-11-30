@@ -81,11 +81,14 @@ public static class DependencyInjection
     /// </summary>
     private static void AddRabbitMq(IServiceCollection services, IConfiguration configuration)
     {
-        var rabbitMq = configuration.GetSection(RabbitMqOptions.SectionName).Get<RabbitMqOptions>() ?? new RabbitMqOptions();
-        if (!rabbitMq.Enabled)
+        // Önce yalnızca anahtar okunur: kapalıyken bölüm bağlanmaz, çevrilemeyen bir değer (ör. Port "abc") de
+        // açılışı durdurmaz (R-6, AC-7; Review 1, F-2).
+        if (!configuration.GetValue<bool>($"{RabbitMqOptions.SectionName}:Enabled"))
         {
             return;
         }
+
+        var rabbitMq = configuration.GetSection(RabbitMqOptions.SectionName).Get<RabbitMqOptions>()!;
 
         var invalid = rabbitMq.InvalidFields();
         if (invalid.Count > 0)

@@ -195,6 +195,8 @@ test("0015 CB-3 200 sınırında eklenemeyişin nedeni yazar, değerler korunur"
 
     const neden = page.getByRole("alert").filter({ hasText: "En fazla 200 uygulama izlenebilir." });
     await expect(neden).toBeVisible();
+    // Alan hatası yok: odak ServiceName alanına gider (E-3; plan 0015 risk 3; review 1, F-4).
+    await expect.poll(() => odaktaMi(adAlani(page)), { message: "200 sınırında odak ServiceName alanında" }).toBe(true);
     await expect(adAlani(page)).toHaveValue(ad);
     await expect(adresAlani(page)).toHaveValue(adres);
     await expect(page.getByText(/izlemeye alındı/)).toHaveCount(0);
@@ -216,6 +218,8 @@ test("0015 CB-3 sistem yanıt vermezken genel hata, değerler korunur", async ({
     await ekle(page, ad, adres);
     const hata = form(page).getByRole("alert").filter({ hasText: GENEL_HATA });
     await expect(hata).toBeVisible();
+    // Alan hatası yok: odak ServiceName alanına gider (E-3; plan 0015 risk 3; review 1, F-4).
+    await expect.poll(() => odaktaMi(adAlani(page)), { message: "genel hatada odak ServiceName alanında" }).toBe(true);
     await expect(adAlani(page)).toHaveValue(ad);
     await expect(adresAlani(page)).toHaveValue(adres);
     await expect(page.getByText(/izlemeye alındı/)).toHaveCount(0);

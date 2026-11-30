@@ -7,8 +7,8 @@ const PAGE = "/izlenen-uygulamalar";
 
 export type AppFormState = { errors?: FieldErrors; message?: string; saved?: string };
 
-// Uygulama ekleme action'ı yoktur (Spec 0014, CB-1, E-2): panelde ekleme yolu kalmaz. Ekleme yeteneği ve kuralları
-// backend'de kalır; yeni ekleme yeri ayrı bir spec'tir.
+// Bu ekranda uygulama ekleme action'ı yoktur (Spec 0014, CB-1, E-2). Panelde ekleme yalnızca "Uygulama ekle" ekranındadır
+// (`/uygulama-ekle`, Spec 0015); kurallar backend'dedir.
 
 /** Sağlık adresinin değişimi (Spec 0005, AC-9): adres değiştiyse durum Bilinmiyor'a döner; aynı adres değişiklik sayılmaz. */
 export async function uygulamaDuzenleAction(_previous: AppFormState, form: FormData): Promise<AppFormState> {

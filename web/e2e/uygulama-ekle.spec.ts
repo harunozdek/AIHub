@@ -40,6 +40,15 @@ function basariMesaji(page: Page, ad: string) {
   return form(page).getByText(`${ad} izlemeye alındı.`, { exact: true });
 }
 
+/**
+ * Tab sırasını belgenin başından başlatır: odak, sayfadaki ilk odaklanabilir öğe olan "İçeriğe geç" bağlantısına konur.
+ * `body.focus()` bunu yapmaz: body odaklanamaz ve Chromium sıralı gezinmeyi son tıklanan yerden sürdürür (girişteki
+ * düğme ya da sayfa içeriği). O zaman Tab menüyü atlar ve dolu bir dashboard'da 30 adım geri dönmeye yetmez (R-03).
+ */
+async function belgeninBasindanBasla(page: Page): Promise<void> {
+  await page.getByRole("link", { name: "İçeriğe geç" }).focus();
+}
+
 async function odaktaMi(alan: Locator): Promise<boolean> {
   return alan.evaluate((el) => el === document.activeElement);
 }
@@ -242,7 +251,7 @@ test("0015 CB-4 menüden eklemenin sonuna kadar yalnızca klavye; odak başarıd
   await girisYap(page, "/dashboard");
 
   const bag = page.getByRole("navigation", { name: "Ana menü" }).getByRole("link", { name: "Uygulama ekle" });
-  await page.locator("body").focus();
+  await belgeninBasindanBasla(page);
   for (let i = 0; i < 30 && !(await odaktaMi(bag)); i++) await page.keyboard.press("Tab");
   expect(await odaktaMi(bag), "menüdeki bağlantıya Tab ile gelinir").toBe(true);
   await page.keyboard.press("Enter");
@@ -254,7 +263,7 @@ test("0015 CB-4 menüden eklemenin sonuna kadar yalnızca klavye; odak başarıd
   }
 
   // Tab: ServiceName → Sağlık adresi → düğme (ipuçları odak almaz).
-  await page.locator("body").focus();
+  await belgeninBasindanBasla(page);
   for (let i = 0; i < 30 && !(await odaktaMi(adAlani(page))); i++) await page.keyboard.press("Tab");
   expect(await odaktaMi(adAlani(page)), "ServiceName alanına Tab ile gelinir").toBe(true);
   await page.keyboard.type(ad);

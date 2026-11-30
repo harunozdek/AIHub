@@ -1,6 +1,6 @@
 # Spec 0015 — İzlenen uygulama ekleme: ayrı "Uygulama ekle" ekranı (mini)
 
-- Status: Approved
+- Status: In progress
 - Mode: lite
 - Plan: `specs/plans/0015-plan.md`
 - Source: sohbet isteği "izlenen uygulama (servis) ekleme için yeni yer: 0014'te izlenen-uygulamalar ekranından kaldırılan 'Uygulama ekle' adımı başka bir yerde yapılacak" (harun.ozdek, 2026-11-30); 0014 Out of scope'taki "Uygulama eklemenin yeni yeri (ayrı bir spec)" maddesi; triage: CHANGE (panelde ekleme yolu geri gelir, yeri değişir; kurallar aynı kalır).

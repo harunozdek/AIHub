@@ -1,6 +1,6 @@
 # Spec 0017 — Log kaynakları: uygulama ekleme ve API anahtarı yönetimi
 
-- Status: Approved
+- Status: In progress
 - Mode: lite
 - Plan: `specs/plans/0017-plan.md`
 - Source: sohbet isteği "loglari yazabilmek için 3. parti uygulama api vererek yapıyı daha öncesinde

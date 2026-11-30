@@ -162,6 +162,18 @@ test("0016 CB-2 200 karakterlik adın başarı mesajıyla 320 px'te başlık sat
   expect(baslik.width, "başlık sıkışmaz (tek kelime sütununa düşmez)").toBeGreaterThanOrEqual(120);
   expect(mesaj.width, "mesaj okunabilir genişlikte").toBeGreaterThanOrEqual(200);
   expect(grafik.y, "grafik başlık satırının altında").toBeGreaterThanOrEqual(Math.max(baslik.y + baslik.height, mesaj.y + mesaj.height, dugme.y + dugme.height));
+
+  // Geniş ekranda (md ve üstü) aynı uzun mesajla + düğmesi başlıkla aynı satırda, sağ uçta; mesaj düğmenin solunda
+  // (CB-2, E-1; review 2 N-1).
+  for (const genislik of [768, 1280]) {
+    await page.setViewportSize({ width: genislik, height: 900 });
+    await artiBaslikSatirinda(page);
+    const m = (await basariMesaji(page, ad).boundingBox())!;
+    const d = (await arti(page).boundingBox())!;
+    expect(m.x + m.width, `${genislik}: mesaj + düğmesinin solunda`).toBeLessThanOrEqual(d.x);
+    expect(m.y, `${genislik}: mesaj + düğmesinin satırında başlar`).toBeLessThan(d.y + d.height);
+    expect(await page.locator("main").evaluate((el) => el.scrollWidth - el.clientWidth), `${genislik}: içerik taşmaz`).toBeLessThanOrEqual(0);
+  }
 });
 
 // Spec 0016, CB-2: yükleniyor ve "yeniden dene" hata hâllerinde + düğmesi görünmez.

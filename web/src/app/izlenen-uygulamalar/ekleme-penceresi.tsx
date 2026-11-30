@@ -88,7 +88,7 @@ export function EklemePenceresi() {
     // (md altı) başlık ile + düğmesi ilk satırda kalır, mesaj başlık satırının içinde alt satıra iner ki başlık sıkışmasın
     // (review 1 F-2).
     <div className="contents">
-      <p aria-live="polite" className="order-last min-w-0 basis-full text-sm break-words text-green-800 md:order-none md:flex-1 md:basis-auto md:text-right dark:text-green-300">
+      <p aria-live="polite" className="order-last min-w-0 basis-full text-sm break-words text-green-800 md:order-none md:flex-1 md:basis-0 md:text-right dark:text-green-300">
         {mesaj && <span>{mesaj}</span>}
       </p>
       <button

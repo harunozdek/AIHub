@@ -1,6 +1,6 @@
 # Spec 0019 — RabbitMQ yerel altyapısı ve backend bağlantı ayarları
 
-- Status: Approved
+- Status: In progress
 - Mode: lite
 - Plan: `specs/plans/0019-plan.md`
 - Source: İstek "docker da bir tane rabbitmq ayaga kaldır ve bunun configurationlarını backend projesine
@@ -28,8 +28,10 @@ işin konusu değildir.
   `.env.example` girer. Backend tarafında şifre depodaki hiçbir ayar dosyasına yazılmaz (geliştirmede
   `dotnet user-secrets`, üretimde ortam değişkeni — `docs/security.md`).
 - **C-6 Yönetim arayüzü:** Açılır; yalnızca yerel makineden erişilebilir.
-- **C-7 Test:** `scripts/check` gerçek bir RabbitMQ konteyneri çalıştırmaz; ayar okuma ve doğrulama
-  davranışı testle, gerçek bağlantı tekrarlanabilir bir gözlemle kanıtlanır.
+- **C-7 Test:** Ayar okuma ve doğrulama davranışı konteynersiz testle kanıtlanır. *Revize (plan 0019
+  risk 4, R-08; harun.ozdek, 2026-11-30):* gerçek bağlantı (AC-10) tam profilde, test fixture'ının açıp
+  kapattığı bir RabbitMQ konteynerine karşı testle kanıtlanır; ilk metin "scripts/check gerçek bir
+  RabbitMQ konteyneri çalıştırmaz" idi.
 
 ## Requirements
 - **R-1 Tek komutla aracı:** Depo kökünden tek bir komut, yönetim arayüzü olan bir RabbitMQ aracısını
@@ -104,7 +106,8 @@ eklenmez.)
 - [ ] AC-9 — Geçerli ayarlar varken (RabbitMQ açık) ve aracı çalışmıyorken backend açılır, `/health` sağlıklı döner;
   açılış loglarında şifre değeri geçmez. (R-8, R-10)
 - [ ] AC-10 — Aracı çalışırken backend'in kaydettiği bağlantı yapılandırmasıyla bir bağlantı açılabilir
-  (tekrarlanabilir gözlem; belgedeki tek komutluk doğrulama adımı — E-4). (R-9, R-11)
+  (tam profilde, gerçek bir aracıya karşı test — C-7 revize). Belge, aracıyı elle doğrulamak için tek
+  komutluk bir adım da içerir (E-4). (R-9, R-11)
 
 ## Definition of Done
 - [ ] Every acceptance criterion mapped to proof (test or reproducible observation)

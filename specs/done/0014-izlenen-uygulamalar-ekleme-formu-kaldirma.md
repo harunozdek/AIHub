@@ -1,6 +1,6 @@
 # Spec 0014 — İzlenen uygulamalar: "Uygulama ekle" formunun kaldırılması (mini)
 
-- Status: In progress
+- Status: Shipped
 - Mode: lite
 - Plan: `specs/plans/0014-plan.md`
 - Source: sohbet isteği "izlenen-uygulamalar sayfasında servis ekeleme adımını kaldır onu başka bir yerde yapacagız" (harun.ozdek, 2026-11-27); triage: CHANGE (0005'in ekleme akışı, 0012'nin ve 0013'ün ekran düzeni değişir).
@@ -36,37 +36,37 @@ o gelene kadar panelden uygulama eklenemez. İzleme, düzenleme, izlemeden çık
 bugünkü gibi çalışır.
 
 ## Changed behavior
-- [ ] CB-1 — **Form yok:** "İzlenen uygulamalar" ekranında "Uygulama ekle" formu, ServiceName ve sağlık
+- [x] CB-1 — **Form yok:** "İzlenen uygulamalar" ekranında "Uygulama ekle" formu, ServiceName ve sağlık
   adresi giriş alanları ve "Uygulama ekle" düğmesi yoktur. Bu ekranda uygulama eklemenin bir yolu
   (düğme, bağlantı, klavye kısayolu) yoktur. Bu, uygulama listesinin dolu, boş, yükleniyor ve
   "Durum güncellenemedi" hâllerinin hepsinde geçerlidir. Panelde ekranda görünmeyen ama çağrılabilen
   bir ekleme yolu da kalmaz; sistemdeki ekleme yeteneği ve kuralları yeni ekleme yeri için kalır
   (PB-3; self-critique E-2).
-- [ ] CB-2 — **Yerleşim:** En az bir izlenen uygulama varsa ekran yukarıdan aşağı şu sıradadır: sayfa
+- [x] CB-2 — **Yerleşim:** En az bir izlenen uygulama varsa ekran yukarıdan aşağı şu sıradadır: sayfa
   başlığı "İzlenen uygulamalar", "Durum dağılımı" bölümü, Ayakta ve Down bölümleri. Başlık ile
   "Durum dağılımı" arasında başka bir öğe yoktur (Down uyarısı tüm ekranlardaki yerinde kalır). Geniş
   ekranda ve dar ekranda (320 px) bu sıra aynıdır; hiçbir öğe taşmaz.
-- [ ] CB-3 — **Boş durum:** Hiç izlenen uygulama yoksa ekranda sayfa başlığı ve "Henüz izlenen uygulama
+- [x] CB-3 — **Boş durum:** Hiç izlenen uygulama yoksa ekranda sayfa başlığı ve "Henüz izlenen uygulama
   yok" yazar. Bir forma, düğmeye ya da başka bir ekrana yönlendiren açıklama metni yoktur. "Durum
   dağılımı" ile Ayakta ve Down bölümleri görünmez (0013 CB-4, 0012 CB-4).
-- [ ] CB-4 — **Klavye ve ekran okuyucu:** Uygulama varken, Tab sırasında üst menü ve Down uyarısından
+- [x] CB-4 — **Klavye ve ekran okuyucu:** Uygulama varken, Tab sırasında üst menü ve Down uyarısından
   sonra ulaşılan ilk öğe bir uygulama satırının "Düzenle" düğmesidir; arada bir giriş alanı ya da
   düğme yoktur. Ekran okuyucu "Uygulama ekle" adlı bir form ya
   da düğme bulmaz. Otomatik erişilebilirlik denetimi dolu ve boş hâlde WCAG 2.1 AA ihlali bulmaz.
 
 ## Preserved behavior
-- [ ] PB-1 — **Satır işlemleri:** "Düzenle" (sağlık adresi değiştirme, alan yanında doğrulama hataları,
+- [x] PB-1 — **Satır işlemleri:** "Düzenle" (sağlık adresi değiştirme, alan yanında doğrulama hataları,
   kaydedilince listeye hemen yansıma) ve "İzlemeden çıkar" (onay, onaylanınca listeden ve grafikten
   hemen kalkma) 0005 ve 0012'deki gibidir. Açık "Düzenle" formu ve "İzlemeden çıkar" onayı 10 saniyelik
   güncellemede kaybolmaz (0012 CB-6).
-- [ ] PB-2 — **İzleme ekranı:** Durum simgeleri, Ayakta ve Down bölümleri (sıralama, başlık sayıları,
+- [x] PB-2 — **İzleme ekranı:** Durum simgeleri, Ayakta ve Down bölümleri (sıralama, başlık sayıları,
   bölümlerin boş durumları, gösterilen bilgiler), 10 saniyelik güncelleme, "Durum güncellenemedi" notu
   ve Down'a giriş/çıkış duyuruları 0012 CB-1…CB-7'deki gibidir. "Durum dağılımı" grafiği yeri dışında
   0013 CB-1…CB-5'teki gibidir.
-- [ ] PB-3 — **Kayıtlı uygulamalar ve kurallar:** Daha önce eklenmiş uygulamalar ve AIHub'ın kendi kaydı
+- [x] PB-3 — **Kayıtlı uygulamalar ve kurallar:** Daha önce eklenmiş uygulamalar ve AIHub'ın kendi kaydı
   (0008) izlenmeye devam eder. Denetim kuralları, aynı ServiceName'in iki kez izlenememesi ve 200
   uygulama sınırı sistemde aynen geçerlidir; bu spec bu kuralları gevşetmez ya da kaldırmaz.
-- [ ] PB-4 — **Yetki, durumlar, diğer ekranlar:** Oturumsuz kullanıcı ekranı göremez (0005 AC-1);
+- [x] PB-4 — **Yetki, durumlar, diğer ekranlar:** Oturumsuz kullanıcı ekranı göremez (0005 AC-1);
   ilk açılıştaki yükleniyor ve hata ("yeniden dene") durumları, Down uyarısı (her ekranda) ve
   dashboard'un "İzlenen uygulamalar" bölümü (0006 AC-5, 0007 CB-3) bugünkü gibidir.
 
@@ -85,7 +85,7 @@ bugünkü gibi çalışır.
 - Split: gerekmedi (tek yetenek, 4 CB + 4 PB; self-critique E-4).
 
 ## Definition of Done
-- [ ] `scripts/check` green
-- [ ] Independent review done; real findings fixed, noise rejected with written rationale
-- [ ] Criterion ↔ evidence table complete for CB-* **and** PB-* (UI: before/after screenshots)
-- [ ] Spec moved to `specs/done/` (immutable there)
+- [x] `scripts/check` green
+- [x] Independent review done; real findings fixed, noise rejected with written rationale
+- [x] Criterion ↔ evidence table complete for CB-* **and** PB-* (UI: before/after screenshots)
+- [x] Spec moved to `specs/done/` (immutable there)

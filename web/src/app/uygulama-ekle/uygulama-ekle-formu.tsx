@@ -72,7 +72,8 @@ export function UygulamaEkleFormu() {
             <Link href="/izlenen-uygulamalar" className="underline hover:no-underline">İzlenen uygulamalar</Link>
           </p>
         )}
-        {state.message && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{state.message}</p>}
+        {/* Her sonuçta yeniden kurulur: aynı mesaj arka arkaya gelse de yeniden duyurulur (review 1, F-3; CB-4). */}
+        {state.message && <p key={state.deneme} role="alert" className="text-sm text-red-700 dark:text-red-300">{state.message}</p>}
       </div>
     </form>
   );

@@ -214,10 +214,17 @@ test("0015 CB-3 sistem yanıt vermezken genel hata, değerler korunur", async ({
   await sql("ALTER TABLE monitored_apps RENAME TO monitored_apps_e2e_ariza");
   try {
     await ekle(page, ad, adres);
-    await expect(page.getByRole("alert").filter({ hasText: GENEL_HATA })).toBeVisible();
+    const hata = form(page).getByRole("alert").filter({ hasText: GENEL_HATA });
+    await expect(hata).toBeVisible();
     await expect(adAlani(page)).toHaveValue(ad);
     await expect(adresAlani(page)).toHaveValue(adres);
     await expect(page.getByText(/izlemeye alındı/)).toHaveCount(0);
+
+    // Aynı mesaj ikinci denemede de yeni bir alert olarak gelir, yani yeniden duyurulur (review 1, F-3; CB-4).
+    await hata.evaluate((el) => el.setAttribute("data-ilk-deneme", ""));
+    await ekleDugmesi(page).click();
+    await expect(form(page).locator("[role=alert][data-ilk-deneme]")).toHaveCount(0);
+    await expect(hata).toBeVisible();
   } finally {
     await sql("ALTER TABLE monitored_apps_e2e_ariza RENAME TO monitored_apps");
   }

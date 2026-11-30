@@ -19,6 +19,7 @@
   - **S-7:** Tasarım bağlantısı yok.
 - Self-critique kararları (harun.ozdek, 2026-11-30), önerilerle kabul edildi: **E-1** üst menüdeki bağlantı 0014 CB-1'in kapsamı dışında (Supersedes); **E-2** reddedilen eklemede girilen değerler korunur (CB-3); **E-3** başarıdan sonra odak ServiceName alanına, hatadan sonra ilk hatalı alana gider (CB-4); **E-4** önceki mesaj bir sonraki eklemenin sonucuyla kalkar (CB-2, CB-3); **E-5** ekranın yükleniyor, boş ya da hata hâli yoktur, formun durumları sayılır (CB-1); **E-6** menüde etkin sayfa göstergesi yok (Out of scope); **E-7** test değişikliği yalnızca Supersedes satırlarıyla eşleşerek (Out of scope); **E-8** split gerekmez.
 - Spec onayı: harun.ozdek, 2026-11-30.
+- Spec düzeltmesi (BUILD, R-10; onay: harun.ozdek, 2026-11-30): CB-2'deki "ekleyen ve zamanla görünür (0005 AC-2)" ifadesi 0012'nin listesiyle çelişiyordu (liste ekleyeni ve eklenme zamanını göstermez); "Bilinmiyor durumuyla Ayakta bölümünde görünür; 0012'deki gibi ekleyen yazmaz" olarak düzeltildi.
 
 ## Intent
 Operasyon ekibi, 0014'te "İzlenen uygulamalar" ekranından kaldırılan uygulama eklemeyi ayrı ve belirli
@@ -41,8 +42,9 @@ gibidir. "İzlenen uygulamalar" ekranı, düzenleme ve izlemeden çıkarma deği
   - Ardından kullanıcı aynı ekranda kalır; "<ServiceName> izlemeye alındı." mesajı ve "İzlenen
     uygulamalar" ekranına giden bir bağlantı görünür; iki alan boşalır. Önceki eklemenin mesajı yeni
     sonuç gelince kalkar (E-4).
-  - Eklenen uygulama "İzlenen uygulamalar" ekranında Bilinmiyor durumuyla, ekleyen ve zamanla görünür
-    (0005 AC-2); ilk denetimden sonra durumu güncellenir. Arka arkaya birden çok uygulama eklenebilir.
+  - Eklenen uygulama "İzlenen uygulamalar" ekranında Bilinmiyor durumuyla Ayakta bölümünde görünür;
+    0012'deki gibi ekleyen yazmaz. İlk denetimden sonra durumu güncellenir. Arka arkaya birden çok
+    uygulama eklenebilir.
 - [ ] CB-3 — **Reddedilen ekleme:** Aşağıdakilerin her birinde uygulama eklenmez, başarı mesajı çıkmaz:
   - Geçersiz ServiceName ve 0005 AC-3'teki kural dışı adresler: ilgili alanın yanında mesaj.
   - Zaten izlenen bir ServiceName: ServiceName alanının yanında mesaj (0005 AC-2).

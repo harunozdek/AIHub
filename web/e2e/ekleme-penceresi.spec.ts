@@ -325,6 +325,21 @@ test("0016 CB-3 kayıt sürerken pencere kapatılamaz; yine de kapanırsa başar
   await expect(pencere(page)).toHaveCount(0);
   await expect(basariMesaji(page, ikinci)).toBeVisible();
   await expect(ayaktaSatiri(page, ikinci)).toHaveCount(1);
+
+  // Zorla kapanan pencere kayıt sürerken yeniden açılıp yazılırsa, eski kaydın sonucu yeni pencereyi kapatmaz, girilenleri
+  // silmez ve mesajı açık pencerenin arkasında göstermez (review 2 N-2).
+  const ucuncu = yeniServisAdi();
+  await saglikAyarla(`/${ucuncu}`, 200, 5_000);
+  await ac(page);
+  await kaydetIle(page, ucuncu, saglikAdresi(`/${ucuncu}`));
+  await expect(kaydet(page)).toHaveText("Kaydediliyor…");
+  await page.locator("dialog").evaluate((d: HTMLDialogElement) => d.close());
+  await ac(page);
+  await adAlani(page).fill("yeni-pencerede-yazilan");
+  await expect(ayaktaSatiri(page, ucuncu)).toHaveCount(1, { timeout: 10_000 }); // eski kayıt tamamlandı
+  await expect(pencere(page), "yeni pencere açık kalır").toBeVisible();
+  await expect(adAlani(page), "girilen değer kalır").toHaveValue("yeni-pencerede-yazilan");
+  await expect(basariMesaji(page, ucuncu), "mesaj açık pencerenin arkasında gösterilmez").toHaveCount(0);
   await page.unroute(gonderim);
 });
 

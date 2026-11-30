@@ -25,6 +25,12 @@ export function EklemePenceresi() {
   const [acik, setAcik] = useState(false);
   const [mesaj, setMesaj] = useState("");
   const [kaydediliyor, setKaydediliyor] = useState(false);
+  // Her açılışın numarası: bir gönderimin sonucu yalnızca kendi açılışına uygulanır (review 2 N-2).
+  const [acilisNo, setAcilisNo] = useState(0);
+  const sonAcilis = useRef(0);
+  useEffect(() => {
+    sonAcilis.current = acilisNo;
+  }, [acilisNo]);
 
   // Pencerenin içeriği yalnızca açıkken çizilir: kapalıyken ekranda (gizli de olsa) form ya da alan yoktur (CB-2) ve
   // her açılış boş bir formla başlar (CB-3). İçerik çizildikten sonra pencere modal açılır, odak ServiceName'e gider.
@@ -37,6 +43,7 @@ export function EklemePenceresi() {
 
   function ac() {
     setMesaj("");
+    setAcilisNo((n) => n + 1);
     setAcik(true);
   }
 
@@ -71,9 +78,12 @@ export function EklemePenceresi() {
 
   /**
    * Başarı bildirimi pencere içeriğinden bağımsızdır: içerik kapanınca kalksa da gönderim sürer ve sonucu buraya gelir;
-   * pencere bir şekilde kapanmışsa da mesaj görünür (review 1 F-1).
+   * pencere bir şekilde kapanmışsa da mesaj görünür (review 1 F-1). Gönderim sürerken pencere zorla kapanıp yeniden
+   * açıldıysa eski gönderimin sonucu yeni pencereyi kapatmaz ve girilenleri silmez; yeni pencere açıkken mesaj da
+   * gösterilmez (E-1, E-3; review 2 N-2).
    */
-  function kaydedildi(ad: string) {
+  function kaydedildi(ad: string, gonderimAcilisi: number) {
+    if (gonderimAcilisi !== sonAcilis.current && pencereRef.current?.open) return;
     setMesaj(`${ad} izlemeye alındı.`);
     kapat();
   }
@@ -119,7 +129,7 @@ export function EklemePenceresi() {
                 <span aria-hidden="true">×</span>
               </button>
             </div>
-            <EklemeFormu onKaydedildi={kaydedildi} onVazgec={kapat} onKaydediliyor={setKaydediliyor} />
+            <EklemeFormu acilisNo={acilisNo} onKaydedildi={kaydedildi} onVazgec={kapat} onKaydediliyor={setKaydediliyor} />
           </>
         )}
       </dialog>
@@ -135,17 +145,19 @@ export function EklemePenceresi() {
  * bildirilir (× ve Esc için).
  */
 function EklemeFormu({
+  acilisNo,
   onKaydedildi,
   onVazgec,
   onKaydediliyor,
 }: {
-  onKaydedildi: (ad: string) => void;
+  acilisNo: number;
+  onKaydedildi: (ad: string, gonderimAcilisi: number) => void;
   onVazgec: () => void;
   onKaydediliyor: (kaydediliyor: boolean) => void;
 }) {
   const [state, action, pending] = useActionState<EklemeState, FormData>(async (onceki, form) => {
     const sonuc = await uygulamaEkleAction(onceki, form);
-    if (sonuc.saved) onKaydedildi(sonuc.saved);
+    if (sonuc.saved) onKaydedildi(sonuc.saved, acilisNo);
     return sonuc;
   }, { deneme: 0 });
   const formRef = useRef<HTMLFormElement>(null);

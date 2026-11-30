@@ -286,7 +286,7 @@ test.describe("Spec 0005 — izlenen uygulamalar", () => {
   // da düğme bulmaz; boş ve dolu hâlde, açık ve koyu temada WCAG 2.1 AA ihlali yok.
   // Spec 0016 (Supersedes 0014 CB-4): ana içerikteki ilk odak durağı başlık satırındaki "Uygulama ekle" (+) düğmesidir,
   // ardından bir satırın "Düzenle"si gelir; pencere kapalıyken form ve alan yoktur.
-  test("0014 CB-4 ilk odak durağı bir satırın Düzenle düğmesi; Uygulama ekle formu ve düğmesi yok; boş ve dolu hâlde WCAG 2.1 AA ihlali yok", async ({ page }) => {
+  test("0014 0016 CB-4 ilk odak durağı + (Uygulama ekle) düğmesi, ardından bir satırın Düzenle düğmesi; pencere kapalıyken form yok; boş ve dolu hâlde WCAG 2.1 AA ihlali yok", async ({ page }) => {
     const up = yeniServisAdi();
     const down = yeniServisAdi();
     await girisYap(page, "/izlenen-uygulamalar");

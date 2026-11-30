@@ -48,7 +48,8 @@ test("AC-8 Down uygulama varken her ekranda uyarı görünür, Ayakta olunca say
   await girisYap(page, "/izlenen-uygulamalar");
   const ad = await downUygulama(page);
 
-  for (const adres of ["/logs", "/kullanicilar", "/izlenen-uygulamalar", "/sifre-degistir"]) {
+  // Spec 0015, PB-4: "Uygulama ekle" ekranı da uyarıyı gösterir.
+  for (const adres of ["/logs", "/kullanicilar", "/izlenen-uygulamalar", "/uygulama-ekle", "/sifre-degistir"]) {
     await page.goto(appUrl(adres));
     await expect(uyari(page)).toContainText(ad);
     await expect(uyari(page)).toContainText("zamanından beri");

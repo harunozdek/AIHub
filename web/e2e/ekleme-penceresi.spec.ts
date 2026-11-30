@@ -487,6 +487,12 @@ test("0016 CB-5 yalnızca klavye; odak; duyurular; axe açık/kapalı pencere, a
     await page.keyboard.press("Tab");
     expect(await pencere(page).evaluate((d) => d.contains(document.activeElement)), `Tab ${i + 1}: odak pencerede`).toBe(true);
   }
+  // Shift+Tab da pencereden çıkmaz: ServiceName → × (ilk öğe) → Kaydet (son öğe) (review 1 F-5).
+  await adAlani(page).focus();
+  await page.keyboard.press("Shift+Tab");
+  expect(await odaktaMi(pencere(page).getByRole("button", { name: "Kapat" })), "Shift+Tab: ×").toBe(true);
+  await page.keyboard.press("Shift+Tab");
+  expect(await odaktaMi(kaydet(page)), "Shift+Tab ilk öğeden son öğeye döner").toBe(true);
 
   for (const tema of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: tema });

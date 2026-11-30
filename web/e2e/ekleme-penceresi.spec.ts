@@ -392,6 +392,22 @@ test("0016 CB-4 kayıt: Kaydediliyor…, pencere kapanır, listede Bilinmiyor, b
   expect(gonderim, "yavaşlatma kaldırıldı: ikinci kayıt sayılmaz").toBe(1);
 });
 
+// Spec 0016, CB-4 (E-1): başarı mesajı süreyle kaybolmaz; ekranın 10 sn'lik güncellemeleri de onu silmez (VERIFY G-1).
+test("0016 CB-4 başarı mesajı süreyle kaybolmaz", async ({ page }) => {
+  await page.clock.install();
+  const ad = yeniServisAdi();
+  await saglikAyarla(`/${ad}`, 200, 5_000);
+  await girisYap(page, EKRAN);
+  await ac(page);
+  await kaydetIle(page, ad, saglikAdresi(`/${ad}`));
+  await expect(basariMesaji(page, ad)).toBeVisible();
+
+  await page.clock.fastForward(60_000);
+  await page.clock.fastForward(60_000);
+  await expect(ayaktaSatiri(page, ad)).toBeVisible();
+  await expect(basariMesaji(page, ad), "2 dk sonra mesaj hâlâ görünür").toBeVisible();
+});
+
 // Spec 0016, CB-4: geçersiz ServiceName, kural dışı adresler ve zaten izlenen ServiceName alan yanında; pencere açık
 // kalır, değerler korunur, uygulama eklenmez.
 test("0016 CB-4 reddedilen kayıt: alan hataları, aynı ServiceName, değerler korunur", async ({ page }) => {

@@ -138,6 +138,32 @@ test("0016 CB-2 + düğmesi başlık satırında sağda, adı ve ipucu Uygulama 
   await artiBaslikSatirinda(page);
 });
 
+// Spec 0016, CB-2 ve E-2 (review 1 F-2): başlık satırında 200 karakterlik bir adın başarı mesajı varken 320 px'te
+// içerik taşmaz; başlık, mesaj ve + düğmesi görünür; "Durum dağılımı" başlık satırının altındadır.
+test("0016 CB-2 200 karakterlik adın başarı mesajıyla 320 px'te başlık satırı taşmaz", async ({ page }) => {
+  const ad = `${yeniServisAdi()}-${"x".repeat(200)}`.slice(0, 200);
+  await saglikAyarla(`/uzun-ad`, 200, 5_000);
+  await page.setViewportSize({ width: 320, height: 900 });
+  await girisYap(page, EKRAN);
+  await ac(page);
+  await kaydetIle(page, ad, saglikAdresi("/uzun-ad"));
+  await expect(pencere(page)).toHaveCount(0);
+  await expect(basariMesaji(page, ad)).toBeVisible();
+
+  expect(await page.locator("main").evaluate((el) => el.scrollWidth - el.clientWidth), "içerik yatay taşmaz").toBeLessThanOrEqual(0);
+  const baslik = (await page.getByRole("heading", { level: 1, name: "İzlenen uygulamalar" }).boundingBox())!;
+  const mesaj = (await basariMesaji(page, ad).boundingBox())!;
+  const dugme = (await arti(page).boundingBox())!;
+  const grafik = (await page.getByRole("region", { name: "Durum dağılımı", exact: true }).boundingBox())!;
+  for (const [ne, kutu] of [["başlık", baslik], ["mesaj", mesaj], ["+ düğmesi", dugme]] as const) {
+    expect(kutu.x, `${ne} solda taşmaz`).toBeGreaterThanOrEqual(0);
+    expect(kutu.x + kutu.width, `${ne} sağda taşmaz`).toBeLessThanOrEqual(320);
+  }
+  expect(baslik.width, "başlık sıkışmaz (tek kelime sütununa düşmez)").toBeGreaterThanOrEqual(120);
+  expect(mesaj.width, "mesaj okunabilir genişlikte").toBeGreaterThanOrEqual(200);
+  expect(grafik.y, "grafik başlık satırının altında").toBeGreaterThanOrEqual(Math.max(baslik.y + baslik.height, mesaj.y + mesaj.height, dugme.y + dugme.height));
+});
+
 // Spec 0016, CB-2: yükleniyor ve "yeniden dene" hata hâllerinde + düğmesi görünmez.
 test("0016 CB-2 yükleniyor ve hata hâlinde + düğmesi yok", async ({ page }) => {
   await girisYap(page, EKRAN);

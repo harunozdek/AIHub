@@ -23,7 +23,7 @@ export default async function IzlenenUygulamalarPage() {
   return (
     <>
       {/* Başlık satırı: başlık, başarı mesajı ve + düğmesi (Spec 0016, CB-2, E-2). */}
-      <div className="mb-4 flex items-center justify-between gap-3">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-x-3">
         <h1 className="text-xl font-semibold">İzlenen uygulamalar</h1>
         <EklemePenceresi />
       </div>

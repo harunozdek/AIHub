@@ -1,6 +1,6 @@
 # Spec 0016 — İzlenen uygulamalar: + simgesiyle açılan ekleme penceresi (mini)
 
-- Status: Approved
+- Status: In progress
 - Mode: lite
 - Plan: `specs/plans/0016-plan.md`
 - Source: sohbet isteği "uygulama ekleme sayfasını menuden kaldır izlenen uygulamalar sayfasında sağ üst köşeye artı iconu koy bir popup açarak health olarak izlenecek uygulama için açılan popup da kaydet" (harun.ozdek, 2026-11-30); triage: CHANGE (eklemenin yeri 0015'teki ayrı ekrandan "İzlenen uygulamalar" ekranındaki pencereye taşınır; kurallar aynı kalır).

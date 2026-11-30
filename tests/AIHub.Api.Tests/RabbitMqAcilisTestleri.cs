@@ -48,6 +48,9 @@ public sealed class RabbitMqAcilisTestleri(ContainerFixture containers)
             b.UseSetting("RabbitMq:Port", BosPort().ToString());
             b.UseSetting("RabbitMq:UserName", "acilis-kullanici");
             b.UseSetting("RabbitMq:Password", Sifre);
+            // Yakalayıcı her seviyeyi görür: yapılandırmadaki "Default: Information" kuralı yalnızca öteki
+            // sağlayıcılara uygulanır; sağlayıcıya özel kural önce gelir (Review 1, F-4).
+            b.ConfigureLogging(l => l.AddFilter<BellekLogSaglayici>(null, LogLevel.Trace));
         });
 
         var yanit = await factory.CreateClient().GetAsync("/health", Ct);
@@ -55,7 +58,7 @@ public sealed class RabbitMqAcilisTestleri(ContainerFixture containers)
         Assert.Equal(HttpStatusCode.OK, yanit.StatusCode);
         Assert.Equal("Healthy", await yanit.Content.ReadAsStringAsync(Ct));
         Assert.NotNull(factory.Services.GetService<IConnectionFactory>());
-        Assert.NotEmpty(kayitlar.Satirlar);
+        Assert.Contains(kayitlar.Satirlar, s => s.StartsWith("Debug ", StringComparison.Ordinal) || s.StartsWith("Trace ", StringComparison.Ordinal));
         Assert.DoesNotContain(kayitlar.Satirlar, s => s.Contains(Sifre, StringComparison.Ordinal));
     }
 
@@ -85,7 +88,7 @@ public sealed class RabbitMqAcilisTestleri(ContainerFixture containers)
             public bool IsEnabled(LogLevel logLevel) => true;
 
             public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-                saglayici.Satirlar.Enqueue($"{kategori} {formatter(state, exception)} {exception}");
+                saglayici.Satirlar.Enqueue($"{logLevel} {kategori} {formatter(state, exception)} {exception}");
         }
     }
 }

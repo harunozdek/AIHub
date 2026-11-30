@@ -195,7 +195,7 @@ async function apiTokeni(): Promise<string> {
 
 /**
  * Uygulamayı backend'in ekleme ucuyla izlemeye alır, sonra "İzlenen uygulamalar" ekranını açıp uygulamanın görünmesini
- * bekler; oturum açık olmalıdır. Veri API ile hazırlanır (plan 0014 risk 1; ekranın kendisi Spec 0015 testlerinde sınanır): veri gerçek kurallardan
+ * bekler; oturum açık olmalıdır. Veri API ile hazırlanır (plan 0014 risk 1; ekleme penceresi Spec 0016 testlerinde sınanır): veri gerçek kurallardan
  * (teklik, adres doğrulama) geçer, SQL ile tabloya yazılmaz.
  */
 export async function uygulamaEkle(page: Page, ad: string, adres: string): Promise<void> {

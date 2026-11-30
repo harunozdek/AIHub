@@ -82,9 +82,9 @@ npm run dev -- -p 3000
 Tarayıcıda `http://localhost:3000` adresini açın ve ilk yönetici hesabıyla giriş yapın. Yeni
 kullanıcıları "Kullanıcılar" ekranından ekleyin.
 
-"İzlenen uygulamalar" ekranı izleme, düzenleme ve izlemeden çıkarma içindir; bu ekranda uygulama
-eklenmez (Spec 0014). Uygulama, üst menüdeki "Uygulama ekle" ekranından (`/uygulama-ekle`) eklenir;
-panelde başka ekleme yolu yoktur (Spec 0015). Kurallar (ServiceName tekliği, adres kuralları, 200
+"İzlenen uygulamalar" ekranı izleme, düzenleme, izlemeden çıkarma ve ekleme içindir. Uygulama,
+başlık satırının sağındaki + ("Uygulama ekle") düğmesiyle açılan pencereden eklenir; panelde başka
+ekleme yolu yoktur (Spec 0016; 0015'teki ayrı ekran kalktı). Kurallar (ServiceName tekliği, adres kuralları, 200
 sınırı) backend'dedir; ekran alan hatalarını ve mesajları backend'den alır.
 
 Girişten sonra ve kök adreste **Dashboard** açılır (Spec 0006): son 24 saatin önem derecesi

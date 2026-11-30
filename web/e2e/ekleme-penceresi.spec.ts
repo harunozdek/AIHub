@@ -511,7 +511,8 @@ test("0016 CB-5 yalnızca klavye; odak; duyurular; axe açık/kapalı pencere, a
     expect(await axeIhlalleri(page), `pencere kapalı, ${tema}`).toEqual([]);
   }
 
-  await page.locator("body").focus();
+  // Tab sırası belgenin başından ("İçeriğe geç") başlar; `body.focus()` sıralı gezinmeyi sıfırlamaz (main'deki R-03, #33).
+  await page.getByRole("link", { name: "İçeriğe geç" }).focus();
   let ilkDurak = "";
   for (let i = 0; i < 30 && !ilkDurak; i++) {
     await page.keyboard.press("Tab");

@@ -12,6 +12,7 @@
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Testcontainers.PostgreSql" />
     <PackageReference Include="Testcontainers.Redis" />
+    <PackageReference Include="Testcontainers.RabbitMq" />
     <ProjectReference Include="..\..\src\AIHub.Api\AIHub.Api.csproj" />
     <ProjectReference Include="..\..\tools\AIHub.DemoSeed\AIHub.DemoSeed.csproj" />
   </ItemGroup>

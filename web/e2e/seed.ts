@@ -177,14 +177,36 @@ export async function izlemeleriTemizle(): Promise<void> {
   await sql("DELETE FROM monitored_apps");
 }
 
-/** "İzlenen uygulamalar" ekranından uygulama ekler; oturum açık olmalıdır. */
-export async function uygulamaEkleUi(page: Page, ad: string, adres: string): Promise<void> {
+/** e2e kullanıcısının backend token'ı; worker başına bir kez alınır, süresi dolmadan yenilenir. */
+let apiOturumu: { token: string; bitis: number } | undefined;
+
+async function apiTokeni(): Promise<string> {
+  if (apiOturumu && apiOturumu.bitis - Date.now() > 60_000) return apiOturumu.token;
+  const yanit = await fetch(new URL("/api/auth/login", process.env.E2E_API_URL), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ userName: E2E_KULLANICI, password: E2E_SIFRE }),
+  });
+  expect(yanit.status, "e2e kullanıcısının API girişi").toBe(200);
+  const { token, expiresAt } = (await yanit.json()) as { token: string; expiresAt: string };
+  apiOturumu = { token, bitis: Date.parse(expiresAt) };
+  return token;
+}
+
+/**
+ * Uygulamayı backend'in ekleme ucuyla izlemeye alır, sonra "İzlenen uygulamalar" ekranını açıp uygulamanın görünmesini
+ * bekler; oturum açık olmalıdır. Panelde ekleme yolu yoktur (Spec 0014, CB-1; plan 0014 risk 1): veri gerçek kurallardan
+ * (teklik, adres doğrulama) geçer, SQL ile tabloya yazılmaz.
+ */
+export async function uygulamaEkle(page: Page, ad: string, adres: string): Promise<void> {
+  const yanit = await fetch(new URL("/api/monitored-apps", process.env.E2E_API_URL), {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${await apiTokeni()}` },
+    body: JSON.stringify({ serviceName: ad, healthUrl: adres }),
+  });
+  expect(yanit.status, `${ad} izlemeye alınır: ${await yanit.clone().text()}`).toBe(201);
   await page.goto(appUrl("/izlenen-uygulamalar"));
-  const form = page.getByRole("form", { name: "Uygulama ekle" });
-  await form.getByLabel("ServiceName").fill(ad);
-  await form.getByLabel("Sağlık adresi").fill(adres);
-  await form.getByRole("button", { name: "Uygulama ekle" }).click();
-  await expect(form.getByText(`${ad} izlemeye alındı.`)).toBeVisible();
+  await expect(uygulamaOgesi(page, ad)).toBeVisible();
 }
 
 // --- Spec 0012: izlenen uygulamalar ekranı iki bölümdür -------------------------------------------------------------

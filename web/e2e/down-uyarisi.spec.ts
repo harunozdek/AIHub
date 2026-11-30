@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { appUrl, cikisYap, downKarti, girisYap, izlemeleriTemizle, saglikAdresi, saglikAyarla, uygulamaDurumu, uygulamaEkleUi, yeniServisAdi } from "./seed";
+import { appUrl, cikisYap, downKarti, girisYap, izlemeleriTemizle, saglikAdresi, saglikAyarla, uygulamaDurumu, uygulamaEkle, yeniServisAdi } from "./seed";
 
 // Spec 0005 — AC-8, AC-10: her ekrandaki Down uyarısı. Denetim aralığı e2e'de 1 sn (global-setup); panelin
 // 10 sn'lik yoklaması (Spec 0012, CB-6; 0005'te 15 sn) tarayıcı saatiyle ileri sarılır (page.clock): "10 sn içinde,
@@ -17,7 +17,7 @@ function uyari(page: Page) {
 async function downUygulama(page: Page): Promise<string> {
   const ad = yeniServisAdi();
   await saglikAyarla(`/${ad}`, 503);
-  await uygulamaEkleUi(page, ad, saglikAdresi(`/${ad}`));
+  await uygulamaEkle(page, ad, saglikAdresi(`/${ad}`));
   await expect
     .poll(async () => {
       await page.reload();

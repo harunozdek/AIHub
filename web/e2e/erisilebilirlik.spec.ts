@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { E2E_KULLANICI, E2E_SIFRE } from "./kimlik";
-import { appUrl, ayaktaSatiri, cikisYap, dagilimBolumu, dagilimDilimleri, dilimAraliklari, girisYap, HALKA_CEVRESI, izlemeleriTemizle, kayitEkle, kayitlarEkle, kullaniciEkleUi, saatOnce, durumuBekle, izlemeBolumu, saglikAdresi, saglikAyarla, sql, uygulamaEkleUi, yeniKullaniciAdi, yeniServisAdi } from "./seed";
+import { appUrl, ayaktaSatiri, cikisYap, dagilimBolumu, dagilimDilimleri, dilimAraliklari, girisYap, HALKA_CEVRESI, izlemeleriTemizle, kayitEkle, kayitlarEkle, kullaniciEkleUi, saatOnce, durumuBekle, izlemeBolumu, saglikAdresi, saglikAyarla, sql, uygulamaEkle, yeniKullaniciAdi, yeniServisAdi } from "./seed";
 
 // Spec 0002 — AC-10, Spec 0004 — AC-12 ve Spec 0005 — AC-12: yalnızca klavyeyle akış, görünür odak, WCAG 2.1 AA.
 
@@ -195,18 +195,12 @@ test("AC-12 giriş, kullanıcılar ve şifre değiştirme ekranlarında WCAG 2.1
 test.describe("Spec 0005 — izlenen uygulamalar", () => {
   test.afterEach(izlemeleriTemizle);
 
-  test("AC-12 uygulama ekleme, düzenleme ve izlemeden çıkarma yalnızca klavyeyle tamamlanır", async ({ page }) => {
+  // Spec 0014: ekranda ekleme yok (0005 AC-12'nin ekleme kısmı kalktı); uygulama API ile eklenir, düzenleme ve
+  // izlemeden çıkarma yalnızca klavyeyle tamamlanır.
+  test("AC-12 düzenleme ve izlemeden çıkarma yalnızca klavyeyle tamamlanır", async ({ page }) => {
     const ad = yeniServisAdi();
     await girisYap(page, "/izlenen-uygulamalar");
-
-    const form = page.getByRole("form", { name: "Uygulama ekle" });
-    await tabIle(page, form.getByLabel("ServiceName"));
-    await page.keyboard.type(ad);
-    await tabIle(page, form.getByLabel("Sağlık adresi"));
-    await page.keyboard.type(saglikAdresi(`/${ad}`));
-    await tabIle(page, form.getByRole("button", { name: "Uygulama ekle" }));
-    await page.keyboard.press("Enter");
-    await expect(form.getByText(`${ad} izlemeye alındı.`)).toBeVisible();
+    await uygulamaEkle(page, ad, saglikAdresi(`/${ad}`));
 
     await tabIle(page, page.getByRole("button", { name: `${ad}: Düzenle` }));
     await page.keyboard.press("Enter");
@@ -230,15 +224,17 @@ test.describe("Spec 0005 — izlenen uygulamalar", () => {
     await girisYap(page, "/izlenen-uygulamalar");
     expect(await axeIhlalleri(page)).toEqual([]);
 
-    const form = page.getByRole("form", { name: "Uygulama ekle" });
-    await form.getByLabel("ServiceName").fill(ad);
+    await uygulamaEkle(page, ad, saglikAdresi(`/${ad}`));
+    await durumuBekle(page, ad, "Down");
+
+    // Spec 0014: ekleme formu yok; hatalı form durumu düzenleme formunda denetlenir.
+    await page.getByRole("button", { name: `${ad}: Düzenle` }).click();
+    const form = page.getByRole("form", { name: `${ad}: sağlık adresini düzenle` });
     await form.getByLabel("Sağlık adresi").fill("ftp://kural-disi");
-    await form.getByRole("button", { name: "Uygulama ekle" }).click();
+    await form.getByRole("button", { name: "Kaydet" }).click();
     await expect(form.getByLabel("Sağlık adresi")).toHaveAttribute("aria-invalid", "true");
     expect(await axeIhlalleri(page)).toEqual([]);
-
-    await uygulamaEkleUi(page, ad, saglikAdresi(`/${ad}`));
-    await durumuBekle(page, ad, "Down");
+    await form.getByRole("button", { name: "Vazgeç" }).click();
     // Uyarı role="alert" ile duyurulur; Down kartı ve uyarı birlikte denetlenir.
     await expect(page.getByRole("alert").filter({ hasText: ad })).toBeVisible();
     expect(await axeIhlalleri(page)).toEqual([]);
@@ -254,7 +250,7 @@ test.describe("Spec 0005 — izlenen uygulamalar", () => {
     const up = yeniServisAdi();
     const down = yeniServisAdi();
     await girisYap(page, "/izlenen-uygulamalar");
-    await uygulamaEkleUi(page, up, saglikAdresi(`/${up}`));
+    await uygulamaEkle(page, up, saglikAdresi(`/${up}`));
     await durumuBekle(page, up, "Ayakta");
 
     for (const tema of ["light", "dark"] as const) {
@@ -264,7 +260,7 @@ test.describe("Spec 0005 — izlenen uygulamalar", () => {
     }
 
     await saglikAyarla(`/${down}`, 503);
-    await uygulamaEkleUi(page, down, saglikAdresi(`/${down}`));
+    await uygulamaEkle(page, down, saglikAdresi(`/${down}`));
     await durumuBekle(page, down, "Down");
     for (const tema of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: tema });
@@ -284,6 +280,51 @@ test.describe("Spec 0005 — izlenen uygulamalar", () => {
     await expect(izlemeBolumu(page, "Ayakta").getByRole("heading", { level: 2 })).toHaveText(/^Ayakta \(\d+\)$/);
     await expect(izlemeBolumu(page, "Down").getByRole("heading", { level: 2 })).toHaveText(/^Down \(\d+\)$/);
   });
+
+  // Spec 0014, CB-4: ekleme formu yok. Tab, üst menü ve Down uyarısından sonra ilk olarak bir satırın "Düzenle"
+  // düğmesine gelir (plan 0014 risk 5: ana içerikteki ilk odak durağı); ekran okuyucu "Uygulama ekle" adlı bir form ya
+  // da düğme bulmaz; boş ve dolu hâlde, açık ve koyu temada WCAG 2.1 AA ihlali yok.
+  test("0014 CB-4 ilk odak durağı bir satırın Düzenle düğmesi; Uygulama ekle formu ve düğmesi yok; boş ve dolu hâlde WCAG 2.1 AA ihlali yok", async ({ page }) => {
+    const up = yeniServisAdi();
+    const down = yeniServisAdi();
+    await girisYap(page, "/izlenen-uygulamalar");
+
+    await expect(page.getByText("Henüz izlenen uygulama yok")).toBeVisible();
+    await expect(page.getByRole("form", { name: "Uygulama ekle" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Uygulama ekle" })).toHaveCount(0);
+    for (const tema of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: tema });
+      expect(await axeIhlalleri(page), `boş, ${tema}`).toEqual([]);
+    }
+
+    await saglikAyarla(`/${down}`, 503);
+    await uygulamaEkle(page, up, saglikAdresi(`/${up}`));
+    await uygulamaEkle(page, down, saglikAdresi(`/${down}`));
+    await durumuBekle(page, up, "Ayakta");
+    await durumuBekle(page, down, "Down");
+    // Down uyarısı başlığın üstünde ve bağlantı içerir; Tab sırası onu da geçer.
+    await expect(page.getByRole("alert").filter({ hasText: down })).toBeVisible();
+
+    await expect(page.getByRole("form", { name: "Uygulama ekle" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Uygulama ekle" })).toHaveCount(0);
+    await expect(page.getByRole("main").getByRole("textbox")).toHaveCount(0);
+
+    await page.locator("body").focus();
+    let ilkDurak = "";
+    for (let i = 0; i < 50 && !ilkDurak; i++) {
+      await page.keyboard.press("Tab");
+      ilkDurak = await page.evaluate(() => {
+        const el = document.activeElement;
+        return el && el.closest("main") ? `${el.tagName} ${el.getAttribute("aria-label") ?? el.textContent}` : "";
+      });
+    }
+    expect(ilkDurak, "ana içerikte ilk odak durağı").toMatch(/^BUTTON e2e-[\w-]+: Düzenle$/);
+
+    for (const tema of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: tema });
+      expect(await axeIhlalleri(page), `dolu, ${tema}`).toEqual([]);
+    }
+  });
   // Spec 0013, CB-5: grafik tek özet olarak okunur, dilimler ayrıca okunmaz; durumlar açıklamada simge ve adla; dilimleri
   // zemin renginde boşluk ayırır, her dilim zemine karşı 3:1 (revizyon 1); grafik değişimi ayrıca duyurulmaz; axe temiz.
   test("0013 CB-5 durum dağılımı tek özet okunur, dilimler boşlukla ayrılır ve zemine karşı 3:1, WCAG 2.1 AA ihlali yok", async ({ page }) => {
@@ -291,7 +332,7 @@ test.describe("Spec 0005 — izlenen uygulamalar", () => {
     const up2 = yeniServisAdi();
     const down = yeniServisAdi();
     await girisYap(page, "/izlenen-uygulamalar");
-    await uygulamaEkleUi(page, up, saglikAdresi(`/${up}`));
+    await uygulamaEkle(page, up, saglikAdresi(`/${up}`));
     await durumuBekle(page, up, "Ayakta");
     const bolum = dagilimBolumu(page);
     const ozet = bolum.getByRole("img");
@@ -301,10 +342,10 @@ test.describe("Spec 0005 — izlenen uygulamalar", () => {
     expect(await bolum.evaluate((el) => el.closest("[aria-live]") === null && el.querySelector("[aria-live]") === null)).toBe(true);
 
     // Paylar eşit değil (2 Ayakta, 1 Down): dilimlerin uzunluğu ve yeri sıraya göre eşit bölmeden ayırt edilir (Review 2 N-1).
-    await uygulamaEkleUi(page, up2, saglikAdresi(`/${up2}`));
+    await uygulamaEkle(page, up2, saglikAdresi(`/${up2}`));
     await durumuBekle(page, up2, "Ayakta");
     await saglikAyarla(`/${down}`, 503);
-    await uygulamaEkleUi(page, down, saglikAdresi(`/${down}`));
+    await uygulamaEkle(page, down, saglikAdresi(`/${down}`));
     await durumuBekle(page, down, "Down");
     await expect(ozet).toHaveAccessibleName("Durum dağılımı: 3 uygulama; Ayakta 2, Down 1, Bilinmiyor 0");
     // Dilimler ve orta metin ekran okuyucudan gizli: özet bir kez okunur.
@@ -382,7 +423,7 @@ test("0006 AC-9 dashboard klavyeyle kullanılır, durumlar metinle belirtilir ve
   await kayitEkle({ servis, alinma: saatOnce(1), level: "Critical", message: "erisilebilirlik", exceptionType: "E2E.ErisilebilirlikException" });
   await saglikAyarla(`/${down}`, 503);
   await girisYap(page, "/izlenen-uygulamalar");
-  await uygulamaEkleUi(page, down, saglikAdresi(`/${down}`));
+  await uygulamaEkle(page, down, saglikAdresi(`/${down}`));
   try {
     await expect
       .poll(async () => {

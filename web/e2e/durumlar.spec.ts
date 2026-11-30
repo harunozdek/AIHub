@@ -13,13 +13,22 @@ test("@bos-depo hiç kayıt yokken 'Henüz log kaydı yok' görünür", async ({
   await expect(page.getByRole("table")).toHaveCount(0);
 });
 
-// Spec 0005, AC-10: depoda izlenen uygulama yokken boş durum ve ekleme yolu görünür.
-test("@bos-depo hiç izlenen uygulama yokken 'Henüz izlenen uygulama yok' ve ekleme formu görünür", async ({ page }) => {
+// Spec 0005, AC-10 ve Spec 0014, CB-1, CB-3: depoda izlenen uygulama yokken yalnızca boş durum görünür; ekleme formu ve
+// bir forma ya da başka bir ekrana yönlendiren açıklama yoktur (0005'in "ekleme yolu" kalktı).
+test("@bos-depo hiç izlenen uygulama yokken yalnızca 'Henüz izlenen uygulama yok' görünür; ekleme formu ve yönlendirme yok", async ({ page }) => {
   await girisYap(page, "/izlenen-uygulamalar");
 
-  await expect(page.getByText("Henüz izlenen uygulama yok")).toBeVisible();
-  await expect(page.getByRole("form", { name: "Uygulama ekle" })).toBeVisible();
+  const bos = page.getByRole("main").getByRole("status").filter({ hasText: "Henüz izlenen uygulama yok" });
+  await expect(bos).toBeVisible();
+  await expect(bos).toHaveText("Henüz izlenen uygulama yok");
+  await expect(page.getByRole("form", { name: "Uygulama ekle" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Uygulama ekle/ })).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("textbox")).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("link")).toHaveCount(0);
   await expect(page.getByRole("table")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Durum dağılımı", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Ayakta", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Down", exact: true })).toHaveCount(0);
 });
 
 // Review 1, F-05: kayıt var ama hepsi son 24 saatten eski. "Filtreleri temizle" burada çıkmaz bir yol olurdu.
@@ -84,6 +93,9 @@ test("veri gelene kadar izlenen uygulamalar ekranında yükleniyor durumu görü
 
   await page.goto(appUrl("/izlenen-uygulamalar"), { waitUntil: "commit" });
   await expect(page.getByText("İzlenen uygulamalar yükleniyor…")).toBeVisible();
+  // Spec 0014, CB-1: yükleniyor hâlinde de ekleme formu yoktur.
+  await expect(page.getByRole("form", { name: "Uygulama ekle" })).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("textbox")).toHaveCount(0);
   await kilit;
   await expect(page.getByRole("heading", { name: "İzlenen uygulamalar" })).toBeVisible();
 });

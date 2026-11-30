@@ -17,7 +17,7 @@ import {
   saglikAdresi,
   saglikAyarla,
   uygulamaDurumu,
-  uygulamaEkleUi,
+  uygulamaEkle,
   uygulamaOgesi,
   yeniServisAdi,
 } from "./seed";
@@ -75,13 +75,15 @@ test("AC-1 oturumsuz kullanıcı izlenen uygulamalar ekranı yerine giriş ekran
   expect(govde).not.toContain("\"uygulamalar\"");
 });
 
-test("AC-2 eklenen uygulama Bilinmiyor durumunda Ayakta bölümünde görünür, ekleyen yazmaz; aynı ServiceName alan yanında reddedilir", async ({ page }) => {
+// Spec 0014: uygulama panelden eklenmez; aynı ServiceName'in reddi (0005 AC-2) Api testlerinde kanıtlanır
+// (IzlenenUygulamaTestleri.AC2_…ayni_ad_reddedilir). Burada eklenen uygulamanın ekrandaki hâli sınanır.
+test("AC-2 eklenen uygulama Bilinmiyor durumunda Ayakta bölümünde görünür, ekleyen yazmaz", async ({ page }) => {
   const ad = yeniServisAdi();
   // İlk denetimler zaman aşımına düşer: üç başarısızlığa kadar durum Bilinmiyor kalır.
   await saglikAyarla(`/${ad}`, 200, 5_000);
   await girisYap(page, "/izlenen-uygulamalar");
 
-  await uygulamaEkleUi(page, ad, saglikAdresi(`/${ad}`));
+  await uygulamaEkle(page, ad, saglikAdresi(`/${ad}`));
 
   const ayakta = izlemeBolumu(page, "Ayakta");
   for (const baslik of ["Durum", "ServiceName", "Sağlık adresi", "Son denetim"]) {
@@ -89,44 +91,41 @@ test("AC-2 eklenen uygulama Bilinmiyor durumunda Ayakta bölümünde görünür,
   }
   await expect(hucre(page, ad, 0)).toHaveText("Bilinmiyor");
   await ekleyenYok(page);
-
-  const form = page.getByRole("form", { name: "Uygulama ekle" });
-  await form.getByLabel("ServiceName").fill(ad);
-  await form.getByLabel("Sağlık adresi").fill(saglikAdresi("/baska"));
-  await form.getByRole("button", { name: "Uygulama ekle" }).click();
-  await expect(form.getByLabel("ServiceName")).toHaveAttribute("aria-invalid", "true");
-  await expect(form.getByLabel("ServiceName")).toHaveAccessibleDescription(/zaten izleniyor/);
   await expect(uygulamaOgesi(page, ad)).toHaveCount(1);
 });
 
-test("AC-3 kural dışı adres ve boş ServiceName alan yanında mesajla reddedilir", async ({ page }) => {
+// Spec 0014: ekleme formu yok; adres kuralları düzenleme formunda alan yanında gösterilir (korunan davranış, PB-1).
+// Boş ServiceName ve diğer adres kuralları Api testlerinde kanıtlanır (IzlenenUygulamaTestleri.AC3_…).
+test("AC-3 kural dışı adres düzenleme formunda alan yanında mesajla reddedilir; adres değişmez", async ({ page }) => {
+  const ad = yeniServisAdi();
   await girisYap(page, "/izlenen-uygulamalar");
-  const form = page.getByRole("form", { name: "Uygulama ekle" });
+  await uygulamaEkle(page, ad, saglikAdresi(`/${ad}`));
 
-  for (const [ad, adres, alan, mesaj] of [
-    [yeniServisAdi(), "ftp://odeme.kurum.local/health", "Sağlık adresi", "http:// ya da https://"],
-    [yeniServisAdi(), "/health", "Sağlık adresi", "http:// ya da https://"],
-    [yeniServisAdi(), "http://kullanici:sifre@odeme.kurum.local/health", "Sağlık adresi", "kullanıcı adı veya şifre"],
-    [yeniServisAdi(), "http://169.254.169.254/latest/meta-data", "Sağlık adresi", "engellenen"],
-    ["   ", saglikAdresi("/bos-ad"), "ServiceName", "boş olamaz"],
+  await ayaktaSatiri(page, ad).getByRole("button", { name: `${ad}: Düzenle` }).click();
+  const form = page.getByRole("form", { name: `${ad}: sağlık adresini düzenle` });
+  for (const [adres, mesaj] of [
+    ["ftp://odeme.kurum.local/health", "http:// ya da https://"],
+    ["/health", "http:// ya da https://"],
+    ["http://kullanici:sifre@odeme.kurum.local/health", "kullanıcı adı veya şifre"],
+    ["http://169.254.169.254/latest/meta-data", "engellenen"],
   ] as const) {
-    // Önceki gönderim bitmeden doldurulan alanları, o gönderimin sonundaki form sıfırlaması siler.
-    await expect(form.getByRole("button", { name: "Uygulama ekle" })).toBeEnabled();
-    await form.getByLabel("ServiceName").fill(ad);
+    // Önceki gönderim bitmeden doldurulan alanı, o gönderimin sonundaki form sıfırlaması siler.
+    await expect(form.getByRole("button", { name: "Kaydet" })).toBeEnabled();
     await form.getByLabel("Sağlık adresi").fill(adres);
-    await form.getByRole("button", { name: "Uygulama ekle" }).click();
+    await form.getByRole("button", { name: "Kaydet" }).click();
 
-    const alanOgesi = form.getByLabel(alan);
-    await expect(alanOgesi).toHaveAttribute("aria-invalid", "true");
-    await expect(alanOgesi).toHaveAccessibleDescription(new RegExp(mesaj));
+    const alan = form.getByLabel("Sağlık adresi");
+    await expect(alan).toHaveAttribute("aria-invalid", "true");
+    await expect(alan).toHaveAccessibleDescription(new RegExp(mesaj));
   }
-  await expect(page.getByText("Henüz izlenen uygulama yok")).toBeVisible();
+  await form.getByRole("button", { name: "Vazgeç" }).click();
+  await expect(hucre(page, ad, 2)).toHaveText(saglikAdresi(`/${ad}`));
 });
 
 test("AC-4 AC-9 Ayakta olan uygulamanın adresi değişince Bilinmiyor olur; değiştiren yazmaz; çıkarma onay ister", async ({ page }) => {
   const ad = yeniServisAdi();
   await girisYap(page, "/izlenen-uygulamalar");
-  await uygulamaEkleUi(page, ad, saglikAdresi(`/${ad}`));
+  await uygulamaEkle(page, ad, saglikAdresi(`/${ad}`));
   await durumuBekle(page, ad, "Ayakta");
   await expect(hucre(page, ad, 3)).not.toHaveText("—");
 
@@ -157,7 +156,7 @@ test("AC-9 Down olan uygulama aynı adresle kaydedilince form kapanır, Down kor
   const ad = yeniServisAdi();
   await saglikAyarla(`/${ad}`, 503);
   await girisYap(page, "/izlenen-uygulamalar");
-  await uygulamaEkleUi(page, ad, saglikAdresi(`/${ad}`));
+  await uygulamaEkle(page, ad, saglikAdresi(`/${ad}`));
   await durumuBekle(page, ad, "Down");
 
   await downKarti(page, ad).getByRole("button", { name: `${ad}: Düzenle` }).click();
@@ -174,7 +173,7 @@ test("AC-9 0012 CB-6 Down olan uygulama yeni adresle kaydedilince form kapanır,
   const ad = yeniServisAdi();
   await saglikAyarla(`/${ad}`, 503);
   await girisYap(page, "/izlenen-uygulamalar");
-  await uygulamaEkleUi(page, ad, saglikAdresi(`/${ad}`));
+  await uygulamaEkle(page, ad, saglikAdresi(`/${ad}`));
   await durumuBekle(page, ad, "Down");
 
   await downKarti(page, ad).getByRole("button", { name: `${ad}: Düzenle` }).click();
@@ -194,10 +193,10 @@ test("AC-5 Spec 0012 CB-2 CB-3 Down olan uygulama Down bölümünde nedeni ve za
   await saglikAyarla(`/${ilkDown}`, 503);
   await saglikAyarla(`/${sonrakiDown}`, 503);
   await girisYap(page, "/izlenen-uygulamalar");
-  await uygulamaEkleUi(page, ayakta, saglikAdresi(`/${ayakta}`));
-  await uygulamaEkleUi(page, ilkDown, saglikAdresi(`/${ilkDown}`));
+  await uygulamaEkle(page, ayakta, saglikAdresi(`/${ayakta}`));
+  await uygulamaEkle(page, ilkDown, saglikAdresi(`/${ilkDown}`));
   await durumuBekle(page, ilkDown, "Down");
-  await uygulamaEkleUi(page, sonrakiDown, saglikAdresi(`/${sonrakiDown}`));
+  await uygulamaEkle(page, sonrakiDown, saglikAdresi(`/${sonrakiDown}`));
   await durumuBekle(page, sonrakiDown, "Down");
   await durumuBekle(page, ayakta, "Ayakta");
 
@@ -226,11 +225,11 @@ test("0012 CB-1 CB-2 durum simgeleri metinle birlikte; Bilinmiyor Ayakta bölüm
   await saglikAyarla(`/${bilinmiyor}`, 200, 5_000);
   await saglikAyarla(`/${down}`, 503);
   await girisYap(page, "/izlenen-uygulamalar");
-  for (const ad of [up, down]) await uygulamaEkleUi(page, ad, saglikAdresi(`/${ad}`));
+  for (const ad of [up, down]) await uygulamaEkle(page, ad, saglikAdresi(`/${ad}`));
   await durumuBekle(page, up, "Ayakta");
   await durumuBekle(page, down, "Down");
   // Yanıt vermeyen adres üç zaman aşımından (e2e'de ~3 sn) sonra Down olur: Bilinmiyor durumu eklenir eklenmez okunur.
-  await uygulamaEkleUi(page, bilinmiyor, saglikAdresi(`/${bilinmiyor}`));
+  await uygulamaEkle(page, bilinmiyor, saglikAdresi(`/${bilinmiyor}`));
   await expect(hucre(page, bilinmiyor, 0)).toHaveText("Bilinmiyor");
 
   for (const [ad, durum] of [[up, "Up"], [bilinmiyor, "Unknown"]] as const) {
@@ -273,8 +272,8 @@ test("0012 CB-2 CB-3 geniş ekranda 2/3 ve 1/3 yan yana; 320 px'te Down üstte, 
   const uzunYol = `/${down}/${"uzun-yol-".repeat(30)}`;
   await saglikAyarla(uzunYol, 503);
   await girisYap(page, "/izlenen-uygulamalar");
-  await uygulamaEkleUi(page, up, saglikAdresi(`/${up}`));
-  await uygulamaEkleUi(page, down, saglikAdresi(uzunYol));
+  await uygulamaEkle(page, up, saglikAdresi(`/${up}`));
+  await uygulamaEkle(page, down, saglikAdresi(uzunYol));
   await durumuBekle(page, down, "Down");
 
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -312,7 +311,7 @@ test("0012 CB-4 boş bölümler: Down olan uygulama yok, Ayakta uygulama yok", a
   await expect(page.getByText("Henüz izlenen uygulama yok")).toBeVisible();
   await expect(izlemeBolumu(page, "Ayakta")).toHaveCount(0);
 
-  await uygulamaEkleUi(page, up, saglikAdresi(`/${up}`));
+  await uygulamaEkle(page, up, saglikAdresi(`/${up}`));
   await durumuBekle(page, up, "Ayakta");
   const downBos = izlemeBolumu(page, "Down").getByText("Down olan uygulama yok");
   await expect(downBos).toBeVisible();
@@ -333,7 +332,7 @@ test("0012 CB-6 CB-7 durum sayfa yenilenmeden güncellenir, açık form ve onay 
   const zatenDown = `c-${yeniServisAdi()}`;
   await saglikAyarla(`/${zatenDown}`, 503);
   await girisYap(page, "/izlenen-uygulamalar");
-  for (const ad of [duzenlenen, onaylanan, zatenDown]) await uygulamaEkleUi(page, ad, saglikAdresi(`/${ad}`));
+  for (const ad of [duzenlenen, onaylanan, zatenDown]) await uygulamaEkle(page, ad, saglikAdresi(`/${ad}`));
   await durumuBekle(page, duzenlenen, "Ayakta");
   await durumuBekle(page, onaylanan, "Ayakta");
   await durumuBekle(page, zatenDown, "Down");
@@ -380,7 +379,7 @@ test("0012 CB-6 CB-7 durum sayfa yenilenmeden güncellenir, açık form ve onay 
 test("0012 CB-6 durum okunamazsa son bilinen liste notla görünür, düzelince not kalkar", async ({ page }) => {
   const ad = yeniServisAdi();
   await girisYap(page, "/izlenen-uygulamalar");
-  await uygulamaEkleUi(page, ad, saglikAdresi(`/${ad}`));
+  await uygulamaEkle(page, ad, saglikAdresi(`/${ad}`));
   await durumuBekle(page, ad, "Ayakta");
 
   await page.route("**/durum/uygulamalar", (route) => route.fulfill({ status: 503, body: "{}" }));
@@ -411,7 +410,7 @@ test("0012 CB-6 CB-7 ekran durumu 10 sn'de bir okur; değişiklik yokken yoklama
   const ad = yeniServisAdi();
   await saglikAyarla(`/${ad}`, 503);
   await girisYap(page, "/izlenen-uygulamalar");
-  await uygulamaEkleUi(page, ad, saglikAdresi(`/${ad}`));
+  await uygulamaEkle(page, ad, saglikAdresi(`/${ad}`));
   await expect
     .poll(async () => {
       await page.reload();
@@ -455,7 +454,7 @@ test("0012 CB-6 CB-7 ekran durumu 10 sn'de bir okur; değişiklik yokken yoklama
 test("0012 CB-6 düzenleme formundaki hata bölüm değişince korunur; ekran boşta yeniden çizim yapmaz", async ({ page }) => {
   const ad = yeniServisAdi();
   await girisYap(page, "/izlenen-uygulamalar");
-  await uygulamaEkleUi(page, ad, saglikAdresi(`/${ad}`));
+  await uygulamaEkle(page, ad, saglikAdresi(`/${ad}`));
   await durumuBekle(page, ad, "Ayakta");
 
   await ayaktaSatiri(page, ad).getByRole("button", { name: `${ad}: Düzenle` }).click();
@@ -482,7 +481,7 @@ test("0012 CB-6 odak imleç yerinde geri gelir; satırdan ayrılan kullanıcın�
   const yazan = `a-${yeniServisAdi()}`;
   const ayrilan = `b-${yeniServisAdi()}`;
   await girisYap(page, "/izlenen-uygulamalar");
-  for (const ad of [yazan, ayrilan]) await uygulamaEkleUi(page, ad, saglikAdresi(`/${ad}`));
+  for (const ad of [yazan, ayrilan]) await uygulamaEkle(page, ad, saglikAdresi(`/${ad}`));
   await durumuBekle(page, yazan, "Ayakta");
   await durumuBekle(page, ayrilan, "Ayakta");
   const alan = (bolum: Locator, ad: string) => bolum.getByRole("form", { name: `${ad}: sağlık adresini düzenle` }).getByLabel("Sağlık adresi");
@@ -515,7 +514,7 @@ test("0012 CB-6 odak imleç yerinde geri gelir; satırdan ayrılan kullanıcın�
 test("0012 CB-2 320 px'te doğrudan açılan ekranda Ayakta kart olur ve kaymaz", async ({ page }) => {
   const up = yeniServisAdi();
   await girisYap(page, "/izlenen-uygulamalar");
-  await uygulamaEkleUi(page, up, saglikAdresi(`/${up}`));
+  await uygulamaEkle(page, up, saglikAdresi(`/${up}`));
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto(appUrl("/izlenen-uygulamalar"));
 
@@ -534,7 +533,7 @@ test("0012 CB-6 kaydedilen form, eski adresli kart görünürken kapanmaz", asyn
   const eski = saglikAdresi(`/${ad}`);
   await saglikAyarla(`/${ad}`, 503);
   await girisYap(page, "/izlenen-uygulamalar");
-  await uygulamaEkleUi(page, ad, eski);
+  await uygulamaEkle(page, ad, eski);
   await durumuBekle(page, ad, "Down");
 
   await downKarti(page, ad).getByRole("button", { name: `${ad}: Düzenle` }).click();
@@ -597,10 +596,10 @@ test("0013 CB-1 CB-2 grafik üç durumu oranlarıyla ve simgelerin renkleriyle g
   await saglikAyarla(`/${bilinmiyor}`, 200, 5_000);
   await saglikAyarla(`/${down}`, 503);
   await girisYap(page, "/izlenen-uygulamalar");
-  for (const ad of [up, down]) await uygulamaEkleUi(page, ad, saglikAdresi(`/${ad}`));
+  for (const ad of [up, down]) await uygulamaEkle(page, ad, saglikAdresi(`/${ad}`));
   await durumuBekle(page, up, "Ayakta");
   await durumuBekle(page, down, "Down");
-  await uygulamaEkleUi(page, bilinmiyor, saglikAdresi(`/${bilinmiyor}`));
+  await uygulamaEkle(page, bilinmiyor, saglikAdresi(`/${bilinmiyor}`));
   // Yanıt vermeyen adres ~3 sn sonra Down olur. Ekranın saati durdurulur: yoklama olmaz, ekran eklemenin döndürdüğü
   // veride (Bilinmiyor) kalır.
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 50));
@@ -609,12 +608,13 @@ test("0013 CB-1 CB-2 grafik üç durumu oranlarıyla ve simgelerin renkleriyle g
   const bolum = dagilimBolumu(page);
   await expect(bolum.getByRole("heading", { level: 2 })).toHaveText("Durum dağılımı");
 
-  // Yer: formun altında, Ayakta ve Down bölümlerinin üstünde (DOM'da da önce).
-  const formKutu = (await page.getByRole("form", { name: "Uygulama ekle" }).boundingBox())!;
+  // Yer: sayfa başlığının altında (Spec 0014 0013 CB-1'in "formun altında" ifadesinin yerini alır; form yok), Ayakta ve
+  // Down bölümlerinin üstünde (DOM'da da önce).
+  const baslikKutu = (await page.getByRole("heading", { level: 1, name: "İzlenen uygulamalar" }).boundingBox())!;
   const grafikKutu = (await bolum.boundingBox())!;
   const ayaktaKutu = (await izlemeBolumu(page, "Ayakta").boundingBox())!;
   const downKutu = (await izlemeBolumu(page, "Down").boundingBox())!;
-  expect(formKutu.y + formKutu.height).toBeLessThanOrEqual(grafikKutu.y);
+  expect(baslikKutu.y + baslikKutu.height).toBeLessThanOrEqual(grafikKutu.y);
   expect(grafikKutu.y + grafikKutu.height).toBeLessThanOrEqual(Math.min(ayaktaKutu.y, downKutu.y));
   const bolgeler = await page.locator("section[aria-label]").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
   expect(bolgeler.indexOf("Durum dağılımı")).toBeLessThan(bolgeler.indexOf("Down"));
@@ -666,7 +666,7 @@ test("0013 CB-1 CB-2 tek durumda tam halka; sayısı 0 olan durumun dilimi yok, 
   const birinci = yeniServisAdi();
   const ikinci = yeniServisAdi();
   await girisYap(page, "/izlenen-uygulamalar");
-  for (const ad of [birinci, ikinci]) await uygulamaEkleUi(page, ad, saglikAdresi(`/${ad}`));
+  for (const ad of [birinci, ikinci]) await uygulamaEkle(page, ad, saglikAdresi(`/${ad}`));
   await durumuBekle(page, birinci, "Ayakta");
   await durumuBekle(page, ikinci, "Ayakta");
 
@@ -681,13 +681,12 @@ test("0013 CB-1 CB-2 tek durumda tam halka; sayısı 0 olan durumun dilimi yok, 
 
 // CB-3: grafik listeyle aynı veriden ve aynı anda güncellenir; hiçbir an başlıklarla çelişmez; açık form, değer ve
 // odak korunur. İşlemlerden sonra 10 sn'lik yoklama beklenmez (5 sn içinde).
-test("0013 CB-3 grafik sayfa yenilenmeden ve ekleme, düzenleme, çıkarmadan hemen sonra güncellenir; açık form ve odak korunur", async ({ page }) => {
+test("0013 CB-3 grafik sayfa yenilenmeden ve düzenleme, çıkarmadan hemen sonra güncellenir; açık form ve odak korunur", async ({ page }) => {
   await dagilimIzle(page);
   const duzenlenen = `a-${yeniServisAdi()}`;
   const dusen = `b-${yeniServisAdi()}`;
-  const eklenen = `c-${yeniServisAdi()}`;
   await girisYap(page, "/izlenen-uygulamalar");
-  for (const ad of [duzenlenen, dusen]) await uygulamaEkleUi(page, ad, saglikAdresi(`/${ad}`));
+  for (const ad of [duzenlenen, dusen]) await uygulamaEkle(page, ad, saglikAdresi(`/${ad}`));
   await durumuBekle(page, duzenlenen, "Ayakta");
   await durumuBekle(page, dusen, "Ayakta");
   await expect(aciklama(page)).toHaveText(["Ayakta 2 (%100)", "Down 0 (%0)", "Bilinmiyor 0 (%0)"]);
@@ -706,11 +705,7 @@ test("0013 CB-3 grafik sayfa yenilenmeden ve ekleme, düzenleme, çıkarmadan he
   expect(await dagilimCeliskileri(page), "durum değişirken grafik başlıklarla çelişmez").toEqual([]);
   await page.getByRole("form", { name: `${duzenlenen}: sağlık adresini düzenle` }).getByRole("button", { name: "Vazgeç" }).click();
 
-  // Ekleme: grafik eklemenin döndürdüğü veriyle hemen değişir.
-  await uygulamaEkleUi(page, eklenen, saglikAdresi(`/${eklenen}`));
-  await expect(dagilimBolumu(page).getByRole("img")).toHaveAccessibleName(/: 3 uygulama;/, { timeout: 5_000 });
-  expect(await grafikListeyleAyni(page)).toBe(true);
-  expect(await dagilimCeliskileri(page), "ekleme sonrası çelişki yok").toEqual([]);
+  // Spec 0014: ekranda ekleme yok; 0013 CB-3'ün "ekleme sonrası" kısmı kalktı. Düzenleme ve çıkarma aynen sınanır.
 
   // Düzenleme: adres değişince uygulama Bilinmiyor olur; grafik aynı anda (listeyle aynı sayılar).
   await saglikAyarla(`/${duzenlenen}-yeni`, 200, 5_000);
@@ -735,7 +730,7 @@ test("0013 CB-3 grafik sayfa yenilenmeden ve ekleme, düzenleme, çıkarmadan he
 test("0013 CB-3 durum okunamazsa grafik son bilinen hâli gösterir, düzelince güncellenir", async ({ page }) => {
   const ad = yeniServisAdi();
   await girisYap(page, "/izlenen-uygulamalar");
-  await uygulamaEkleUi(page, ad, saglikAdresi(`/${ad}`));
+  await uygulamaEkle(page, ad, saglikAdresi(`/${ad}`));
   await durumuBekle(page, ad, "Ayakta");
 
   await page.route("**/durum/uygulamalar", (route) => route.fulfill({ status: 503, body: "{}" }));
@@ -760,7 +755,7 @@ test("0013 CB-4 hiç uygulama yokken grafik yok; 320 px'te grafik bölümlerin �
   await expect(dagilimBolumu(page)).toHaveCount(0);
 
   await saglikAyarla(`/${down}`, 503);
-  for (const ad of [up, down]) await uygulamaEkleUi(page, ad, saglikAdresi(`/${ad}`));
+  for (const ad of [up, down]) await uygulamaEkle(page, ad, saglikAdresi(`/${ad}`));
   await durumuBekle(page, down, "Down");
 
   await page.setViewportSize({ width: 320, height: 800 });
@@ -778,4 +773,69 @@ test("0013 CB-4 hiç uygulama yokken grafik yok; 320 px'te grafik bölümlerin �
     expect(kutu.x + kutu.width).toBeLessThanOrEqual(grafikKutu.x + grafikKutu.width);
   }
   expect(await page.locator("main").evaluate((el) => el.scrollWidth - el.clientWidth), "ekranın içeriği yatay taşmaz").toBeLessThanOrEqual(0);
+});
+
+/** Spec 0014, CB-1: ekranda ekleme yolu yok (form, alanlar, düğme, bağlantı). */
+async function eklemeYoluYok(page: Page) {
+  await expect(page.getByRole("form", { name: "Uygulama ekle" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Uygulama ekle/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Uygulama ekle/ })).toHaveCount(0);
+  await expect(page.getByLabel("ServiceName")).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("textbox")).toHaveCount(0);
+}
+
+/**
+ * Spec 0014, CB-2: sayfa başlığının altında görünen ilk öğe "Durum dağılımı"dır, ardından Ayakta ve Down bölümleri gelir.
+ * Başlıkla grafik arasında görünür bir öğe yoktur; içerik yatay taşmaz.
+ */
+async function yerlesimDogru(page: Page) {
+  const baslik = (await page.getByRole("heading", { level: 1, name: "İzlenen uygulamalar" }).boundingBox())!;
+  const grafik = (await dagilimBolumu(page).boundingBox())!;
+  expect(grafik.y, "grafik başlığın altında").toBeGreaterThanOrEqual(baslik.y + baslik.height);
+  for (const ad of ["Ayakta", "Down"] as const) {
+    const bolum = (await izlemeBolumu(page, ad).boundingBox())!;
+    expect(bolum.y, `${ad} bölümü grafiğin altında`).toBeGreaterThanOrEqual(grafik.y + grafik.height);
+  }
+  const aradakiler = await page.locator("main").evaluate((main) => {
+    const h1 = main.querySelector("h1")!.getBoundingClientRect();
+    const grafik = main.querySelector('section[aria-label="Durum dağılımı"]')!;
+    const ust = grafik.getBoundingClientRect().top;
+    return [...main.querySelectorAll<HTMLElement>("*")]
+      // Yalnızca ekran okuyucuya yazılan duyuru (`sr-only`, 1×1 px kırpılmış) görünür öğe sayılmaz.
+      .filter((el) => !el.contains(grafik) && !grafik.contains(el) && el.offsetHeight > 1 && el.offsetWidth > 1)
+      .filter((el) => {
+        const r = el.getBoundingClientRect();
+        return r.top >= h1.bottom && r.bottom <= ust;
+      })
+      .map((el) => `${el.tagName} ${el.textContent?.trim().slice(0, 40)}`);
+  });
+  expect(aradakiler, "başlıkla grafik arasında görünür öğe yok").toEqual([]);
+  expect(await page.locator("main").evaluate((el) => el.scrollWidth - el.clientWidth), "içerik yatay taşmaz").toBeLessThanOrEqual(0);
+}
+
+// Spec 0014 — CB-1, CB-2: "Uygulama ekle" formu kalktı; ekran başlık, "Durum dağılımı", Ayakta ve Down bölümleriyle
+// başlar. Ekleme yolu dolu ekranda, dar ekranda ve "Durum güncellenemedi" hâlinde de yoktur (boş ve yükleniyor hâlleri
+// `durumlar.spec.ts`'te).
+test("0014 CB-1 CB-2 ekleme formu yok; başlığın altında Durum dağılımı, ardından bölümler; 1280 ve 320 px", async ({ page }) => {
+  const up = yeniServisAdi();
+  const down = yeniServisAdi();
+  await saglikAyarla(`/${down}`, 503);
+  await girisYap(page, "/izlenen-uygulamalar");
+  for (const ad of [up, down]) await uygulamaEkle(page, ad, saglikAdresi(`/${ad}`));
+  await durumuBekle(page, up, "Ayakta");
+  await durumuBekle(page, down, "Down");
+
+  await eklemeYoluYok(page);
+  await yerlesimDogru(page);
+
+  await page.setViewportSize({ width: 320, height: 800 });
+  await expect(izlemeBolumu(page, "Ayakta").getByRole("table")).toHaveCount(0);
+  await eklemeYoluYok(page);
+  await yerlesimDogru(page);
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  await page.route("**/durum/uygulamalar", (route) => route.fulfill({ status: 503, body: "{}" }));
+  await expect(page.getByText("Durum güncellenemedi; son bilinen durum gösteriliyor.")).toBeVisible({ timeout: 15_000 });
+  await eklemeYoluYok(page);
+  await page.unroute("**/durum/uygulamalar");
 });

@@ -1,31 +1,31 @@
 "use client";
 
 import { startTransition, useActionState } from "react";
-import { uygulamaDuzenleAction, uygulamaEkleAction, type AppFormState } from "./actions";
+import { uygulamaDuzenleAction, type AppFormState } from "./actions";
 
 const inputClass = "mt-1 w-full rounded border border-zinc-400 bg-white px-2 py-1.5 dark:border-zinc-600 dark:bg-zinc-900";
 
-type Props =
-  | { mode: "add" }
-  | {
-      mode: "edit";
-      id: string;
-      serviceName: string;
-      healthUrl: string;
-      onDone: () => void;
-      /** Spec 0012, CB-6: satır yeniden kurulunca (bölüm değişimi) girilen değer ve son hata geri gelir. */
-      taslak?: string;
-      baslangicDurumu?: AppFormState;
-      onTaslak?: (taslak: string) => void;
-      onDurum?: (durum: AppFormState) => void;
-      /** Review 1 F-6: imleç konumu da satırın dışında tutulur. */
-      onSecim?: (secim: [number, number]) => void;
-    };
+type Props = {
+  mode: "edit";
+  id: string;
+  serviceName: string;
+  healthUrl: string;
+  onDone: () => void;
+  /** Spec 0012, CB-6: satır yeniden kurulunca (bölüm değişimi) girilen değer ve son hata geri gelir. */
+  taslak?: string;
+  baslangicDurumu?: AppFormState;
+  onTaslak?: (taslak: string) => void;
+  onDurum?: (durum: AppFormState) => void;
+  /** Review 1 F-6: imleç konumu da satırın dışında tutulur. */
+  onSecim?: (secim: [number, number]) => void;
+};
 
 /**
- * "Uygulama ekle" ve "Düzenle" formları (Spec 0005, User experience): alan yanında doğrulama hataları,
- * izlenen ServiceName mesajı, kaydediliyor ve başarılı durumları. Düzenlemede yalnızca adres değişir. Düzenleme
- * formunun taslağı ve son hatası satırın dışında tutulur (Spec 0012, CB-6).
+ * "Düzenle" formu (Spec 0005, User experience): alan yanında doğrulama hataları, kaydediliyor ve başarılı durumları.
+ * Yalnızca adres değişir. Formun taslağı ve son hatası satırın dışında tutulur (Spec 0012, CB-6).
+ *
+ * "Uygulama ekle" formu bu ekrandan kalktı (Spec 0014, CB-1): panelde ekleme yolu yoktur; bu bileşen ekleme action'ını
+ * içe aktarmaz, böylece görünmeyen ama çağrılabilen bir ekleme yolu da kalmaz (E-2).
  */
 export function UygulamaFormu(props: Props) {
   const edit = props.mode === "edit";
@@ -37,7 +37,6 @@ export function UygulamaFormu(props: Props) {
   // B-1). Transition olarak, süren işlemle aynı commit'e düşer.
   const [state, action, pending] = useActionState<AppFormState, FormData>(
     async (onceki, form) => {
-      if (!edit) return uygulamaEkleAction(onceki, form);
       const sonuc = await uygulamaDuzenleAction(onceki, form);
       startTransition(() => {
         if (sonuc.saved) props.onDone();
@@ -45,21 +44,14 @@ export function UygulamaFormu(props: Props) {
       });
       return sonuc;
     },
-    (edit && props.baslangicDurumu) || {},
+    props.baslangicDurumu || {},
   );
-  const prefix = edit ? `duzenle-${props.id}` : "ekle";
-  const fields = [
-    ...(edit ? [] : [{ name: "serviceName", label: "ServiceName", hint: "Log kayıtlarındaki ServiceName ile aynı yazılır." }]),
-    { name: "healthUrl", label: "Sağlık adresi", hint: "http:// ya da https:// ile başlayan tam adres." },
-  ];
+  const prefix = `duzenle-${props.id}`;
+  const fields = [{ name: "healthUrl", label: "Sağlık adresi", hint: "http:// ya da https:// ile başlayan tam adres." }];
 
   return (
-    <form
-      action={action}
-      aria-label={edit ? `${props.serviceName}: sağlık adresini düzenle` : "Uygulama ekle"}
-      className={edit ? "grid gap-2" : "mb-6 grid gap-4 rounded border border-zinc-200 p-4 md:grid-cols-[1fr_2fr_auto] md:items-start dark:border-zinc-800"}
-    >
-      {edit && <input type="hidden" name="id" value={props.id} />}
+    <form action={action} aria-label={`${props.serviceName}: sağlık adresini düzenle`} className="grid gap-2">
+      <input type="hidden" name="id" value={props.id} />
       {fields.map((field) => {
         const id = `${prefix}-${field.name}`;
         const error = state.errors?.[field.name]?.[0];
@@ -88,18 +80,15 @@ export function UygulamaFormu(props: Props) {
           </div>
         );
       })}
-      <div className={edit ? "flex gap-2" : "md:mt-6"}>
+      <div className="flex gap-2">
         <button id={`${prefix}-kaydet`} type="submit" disabled={pending} className="rounded bg-blue-700 px-4 py-2 text-sm text-white hover:bg-blue-800 disabled:opacity-60">
-          {pending ? "Kaydediliyor…" : edit ? "Kaydet" : "Uygulama ekle"}
+          {pending ? "Kaydediliyor…" : "Kaydet"}
         </button>
-        {edit && (
-          <button id={`${prefix}-vazgec`} type="button" onClick={props.onDone} className="rounded border border-zinc-300 px-3 py-2 text-sm hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800">
-            Vazgeç
-          </button>
-        )}
+        <button id={`${prefix}-vazgec`} type="button" onClick={props.onDone} className="rounded border border-zinc-300 px-3 py-2 text-sm hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800">
+          Vazgeç
+        </button>
       </div>
-      <div aria-live="polite" className={edit ? undefined : "md:col-span-3"}>
-        {!edit && state.saved && <p className="text-sm text-green-800 dark:text-green-300">{state.saved} izlemeye alındı.</p>}
+      <div aria-live="polite">
         {state.message && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{state.message}</p>}
       </div>
     </form>

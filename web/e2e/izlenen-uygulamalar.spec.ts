@@ -776,12 +776,13 @@ test("0013 CB-4 hiç uygulama yokken grafik yok; 320 px'te grafik bölümlerin �
 });
 
 /**
- * Spec 0014, CB-1: ekranda ekleme yolu yok (form, alanlar, düğme, bağlantı). Bağlantı ekranın içeriğinde aranır: her
- * ekranda görünen üst menüdeki "Uygulama ekle" bağlantısı bu kapsamın dışındadır (Spec 0015, Supersedes; E-1).
+ * Spec 0014, CB-1: ekranda pencere dışında ekleme yolu yok (form, alanlar, bağlantı). Spec 0016 (Supersedes 0014 CB-1):
+ * tek ekleme yolu başlık satırındaki "Uygulama ekle" (+) düğmesidir; pencere kapalıyken form ve alan yoktur.
  */
 async function eklemeYoluYok(page: Page) {
   await expect(page.getByRole("form", { name: "Uygulama ekle" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /Uygulama ekle/ })).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Uygulama ekle/ })).toHaveCount(1);
   await expect(page.getByRole("main").getByRole("link", { name: /Uygulama ekle/ })).toHaveCount(0);
   await expect(page.getByLabel("ServiceName")).toHaveCount(0);
   await expect(page.getByRole("main").getByRole("textbox")).toHaveCount(0);

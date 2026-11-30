@@ -284,6 +284,8 @@ test.describe("Spec 0005 — izlenen uygulamalar", () => {
   // Spec 0014, CB-4: ekleme formu yok. Tab, üst menü ve Down uyarısından sonra ilk olarak bir satırın "Düzenle"
   // düğmesine gelir (plan 0014 risk 5: ana içerikteki ilk odak durağı); ekran okuyucu "Uygulama ekle" adlı bir form ya
   // da düğme bulmaz; boş ve dolu hâlde, açık ve koyu temada WCAG 2.1 AA ihlali yok.
+  // Spec 0016 (Supersedes 0014 CB-4): ana içerikteki ilk odak durağı başlık satırındaki "Uygulama ekle" (+) düğmesidir,
+  // ardından bir satırın "Düzenle"si gelir; pencere kapalıyken form ve alan yoktur.
   test("0014 CB-4 ilk odak durağı bir satırın Düzenle düğmesi; Uygulama ekle formu ve düğmesi yok; boş ve dolu hâlde WCAG 2.1 AA ihlali yok", async ({ page }) => {
     const up = yeniServisAdi();
     const down = yeniServisAdi();
@@ -291,7 +293,7 @@ test.describe("Spec 0005 — izlenen uygulamalar", () => {
 
     await expect(page.getByText("Henüz izlenen uygulama yok")).toBeVisible();
     await expect(page.getByRole("form", { name: "Uygulama ekle" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Uygulama ekle" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Uygulama ekle" })).toHaveCount(1);
     for (const tema of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: tema });
       expect(await axeIhlalleri(page), `boş, ${tema}`).toEqual([]);
@@ -306,19 +308,23 @@ test.describe("Spec 0005 — izlenen uygulamalar", () => {
     await expect(page.getByRole("alert").filter({ hasText: down })).toBeVisible();
 
     await expect(page.getByRole("form", { name: "Uygulama ekle" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Uygulama ekle" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Uygulama ekle" })).toHaveCount(1);
     await expect(page.getByRole("main").getByRole("textbox")).toHaveCount(0);
 
     await page.locator("body").focus();
-    let ilkDurak = "";
-    for (let i = 0; i < 50 && !ilkDurak; i++) {
-      await page.keyboard.press("Tab");
-      ilkDurak = await page.evaluate(() => {
+    const durakAdi = () =>
+      page.evaluate(() => {
         const el = document.activeElement;
         return el && el.closest("main") ? `${el.tagName} ${el.getAttribute("aria-label") ?? el.textContent}` : "";
       });
+    let ilkDurak = "";
+    for (let i = 0; i < 50 && !ilkDurak; i++) {
+      await page.keyboard.press("Tab");
+      ilkDurak = await durakAdi();
     }
-    expect(ilkDurak, "ana içerikte ilk odak durağı").toMatch(/^BUTTON e2e-[\w-]+: Düzenle$/);
+    expect(ilkDurak, "ana içerikte ilk odak durağı").toBe("BUTTON Uygulama ekle");
+    await page.keyboard.press("Tab");
+    expect(await durakAdi(), "ikinci odak durağı").toMatch(/^BUTTON e2e-[\w-]+: Düzenle$/);
 
     for (const tema of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: tema });

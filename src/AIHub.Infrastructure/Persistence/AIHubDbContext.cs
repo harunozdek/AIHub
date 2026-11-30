@@ -1,4 +1,5 @@
 using AIHub.Domain.Logs;
+using AIHub.Domain.LogSources;
 using AIHub.Domain.Monitoring;
 using AIHub.Domain.Users;
 using Microsoft.EntityFrameworkCore;
@@ -16,6 +17,8 @@ public sealed class AIHubDbContext(DbContextOptions<AIHubDbContext> options) : D
     public DbSet<MonitoredApp> MonitoredApps => Set<MonitoredApp>();
 
     public DbSet<SelfMonitoringRegistration> SelfMonitoringRegistrations => Set<SelfMonitoringRegistration>();
+
+    public DbSet<LogSource> LogSources => Set<LogSource>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AIHubDbContext).Assembly);

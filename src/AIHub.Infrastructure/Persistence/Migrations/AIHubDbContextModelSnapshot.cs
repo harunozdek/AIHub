@@ -22,6 +22,49 @@ namespace AIHub.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("AIHub.Domain.LogSources.LogSource", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("KeyAction")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("key_action");
+
+                    b.Property<DateTimeOffset>("KeyActionAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("key_action_at");
+
+                    b.Property<Guid>("KeyActionBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("key_action_by");
+
+                    b.Property<string>("ServiceName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("service_name");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ServiceName")
+                        .IsUnique()
+                        .HasDatabaseName("ux_log_sources_service_name");
+
+                    b.ToTable("log_sources", (string)null);
+                });
+
             modelBuilder.Entity("AIHub.Domain.Logs.LogEntry", b =>
                 {
                     b.Property<Guid>("Id")
@@ -288,6 +331,9 @@ namespace AIHub.Infrastructure.Persistence.Migrations
                     b.HasIndex("KeyHash")
                         .IsUnique()
                         .HasDatabaseName("ux_service_api_keys_key_hash");
+
+                    b.HasIndex("ServiceName")
+                        .HasDatabaseName("ix_service_api_keys_service_name");
 
                     b.ToTable("service_api_keys", (string)null);
                 });

@@ -79,12 +79,15 @@ export function KaynakListesi({ kaynaklar }: { kaynaklar: LogSource[] }) {
   /**
    * İşlem bitti, aynı pencere anahtar görünümüne geçer; form kalktığı için "işleniyor" burada kapanır. Anahtar bir kez
    * üretilir ve geri getirilemez: pencere bu arada zorla kapanmış ya da başka bir iş için açılmışsa da gösterilir
-   * (kapalıysa yeniden açılır, kapanınca odak + düğmesine döner).
+   * (kapalıysa yeniden açılır; kapanınca odak, yenilemede o satırın "Anahtarı yenile" düğmesine, eklemede + düğmesine
+   * döner; 0017 review 2 R2-3). Pencere o sırada başka bir açılışın anahtarını gösteriyorsa onun yerine geçer: iki yavaş
+   * anahtar işleminin üst üste binip pencerenin zorla kapandığı bu durum kabul edilmiş risktir (review 2 R2-1; kaybolan
+   * anahtar "Anahtarı yenile" ile yeniden üretilir).
    */
-  function anahtarGoster(issued: IssuedLogSourceKey, no: number) {
+  function anahtarGoster(issued: IssuedLogSourceKey, no: number, satir?: string) {
     setIsleniyor(false);
     if (no !== sonAcilis.current || !pencereRef.current?.open) {
-      if (!pencereRef.current?.open) acan.current = { dugme: "kaynak-ekle" };
+      if (!pencereRef.current?.open) acan.current = satir ? { dugme: `${satir}-yenile`, satir } : { dugme: "kaynak-ekle" };
       sonAcilis.current += 1;
       setGorunum({ tur: "anahtar", issued, no: sonAcilis.current });
       return;
@@ -200,7 +203,7 @@ export function KaynakListesi({ kaynaklar }: { kaynaklar: LogSource[] }) {
                 kaynak={gorunum.kaynak}
                 onIsleniyor={setIsleniyor}
                 onVazgec={kapat}
-                onAnahtar={(issued) => anahtarGoster(issued, gorunum.no)}
+                onAnahtar={(issued) => anahtarGoster(issued, gorunum.no, gorunum.kaynak.id)}
                 onIptalEdildi={() => iptalEdildi(gorunum.kaynak, gorunum.no)}
               />
             )}

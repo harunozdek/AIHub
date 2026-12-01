@@ -47,6 +47,16 @@ async function odaktaMi(alan: Locator): Promise<boolean> {
   return alan.evaluate((el) => el === document.activeElement);
 }
 
+/**
+ * Kapanıştan sonra odağın yerleştiği öğe. Tarayıcı kapanışta odağı kendisi pencereyi açan öğeye geri verir; panelin
+ * `close` işleyicisi olaydan sonra (kuyruktan) odağı taşır. Bu yüzden önce olay kuyruğunun boşalması beklenir, yoksa
+ * kontrol tarayıcının ara durumunu görüp yanlışlıkla geçebilir (0017 review 2 R2-2 mutasyon kontrolü).
+ */
+async function kapanistanSonraOdakta(page: Page, alan: Locator): Promise<boolean> {
+  await page.evaluate(() => new Promise((r) => setTimeout(r, 100)));
+  return odaktaMi(alan);
+}
+
 async function axeIhlalleri(page: Page) {
   const sonuc = await new AxeBuilder({ page }).withTags(wcag21aa).analyze();
   return sonuc.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
@@ -385,7 +395,7 @@ test("AC-10 yalnızca klavye: odak pencerede kalır ve açan düğmeye döner; K
   // Esc anahtar görünümünde "Kapat" gibi davranır; odak + düğmesine döner.
   await page.keyboard.press("Escape");
   await expect(pencere(page)).toHaveCount(0);
-  await expect.poll(() => odaktaMi(arti(page)), { message: "kapanınca odak + düğmesinde" }).toBe(true);
+  expect(await kapanistanSonraOdakta(page, arti(page)), "kapanınca odak + düğmesinde").toBe(true);
 
   // Onay penceresi: açılınca odak "Vazgeç"te; Esc kapatır ve odak açan düğmeye döner.
   const yenile = satir(page, ad).getByRole("button", { name: `${ad}: Anahtarı yenile` });
@@ -399,7 +409,7 @@ test("AC-10 yalnızca klavye: odak pencerede kalır ve açan düğmeye döner; K
   }
   await page.keyboard.press("Escape");
   await expect(pencere(page)).toHaveCount(0);
-  await expect.poll(() => odaktaMi(yenile), { message: "onay kapanınca odak açan düğmede" }).toBe(true);
+  expect(await kapanistanSonraOdakta(page, yenile), "onay kapanınca odak açan düğmede").toBe(true);
 
   // İptal: açan düğme artık yoksa odak aynı satırın "Anahtarı yenile" düğmesine döner.
   await satir(page, ad).getByRole("button", { name: `${ad}: Anahtarı iptal et` }).focus();
@@ -407,7 +417,8 @@ test("AC-10 yalnızca klavye: odak pencerede kalır ve açan düğmeye döner; K
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await expect(satir(page, ad)).toContainText("İptal edildi");
-  await expect.poll(() => odaktaMi(yenile), { message: "iptalden sonra odak satırdaki yenile düğmesinde" }).toBe(true);
+  await expect(satir(page, ad).getByRole("button", { name: `${ad}: Anahtarı iptal et` })).toHaveCount(0);
+  expect(await kapanistanSonraOdakta(page, yenile), "iptalden sonra odak satırdaki yenile düğmesinde").toBe(true);
   for (const tema of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: tema });
     expect(await axeIhlalleri(page), `dolu liste ve iptal mesajı, ${tema}`).toEqual([]);
@@ -467,6 +478,36 @@ test("review 1 F-2 zorla kapanan pencerenin geç gelen iptal sonucu sonra açıl
   await expect(satir(page, a), "A'nın iptali gerçekleşir").toContainText("İptal edildi", { timeout: 15_000 });
   await expect(pencere(page), "B'nin penceresi açık kalır").toContainText(`${b} için yeni anahtar üretilsin mi?`);
   await expect(page.getByRole("main").locator("[aria-live=polite]").filter({ hasText: `${a} anahtarı iptal edildi.` })).toHaveCount(0);
+});
+
+// Review 2 R2-2 ve R2-3: yenileme sürerken pencere zorla kapanırsa, gelen anahtar kaybolmaz: pencere yeniden açılır, anahtar
+// bir kez gösterilir ve odak anahtar alanındadır; kapanınca odak açan satırın "Anahtarı yenile" düğmesine döner.
+test("review 2 R2-2 zorla kapanan pencereye geç gelen anahtar pencereyi yeniden açar; kapanınca odak satıra döner", async ({ page }) => {
+  const ad = yeniServisAdi();
+  await aktarilmisKaynakEkle(ad);
+  const eski = await elleAnahtarEkle(ad);
+  await girisYap(page, EKRAN);
+  await expect(satir(page, ad)).toBeVisible();
+
+  const kilit = sqlInBackground("BEGIN; LOCK TABLE log_sources IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(4); COMMIT;");
+  await expect
+    .poll(() => sql("SELECT count(*) FROM pg_locks l JOIN pg_class c ON c.oid = l.relation WHERE c.relname = 'log_sources' AND l.mode = 'AccessExclusiveLock' AND l.granted"))
+    .toBe("1");
+  await onayla(page, ad, "Anahtarı yenile");
+  await expect(pencere(page).getByRole("button", { name: "İşleniyor…" })).toBeVisible();
+  await page.evaluate(() => document.querySelector("dialog")!.close());
+  await expect(pencere(page)).toHaveCount(0);
+  await kilit;
+
+  await expect(anahtarAlani(page), "pencere yeniden açılır ve anahtarı gösterir").toHaveValue(ANAHTAR, { timeout: 15_000 });
+  await expect.poll(() => odaktaMi(anahtarAlani(page)), { message: "odak anahtar alanında" }).toBe(true);
+  const yeni = await anahtarAlani(page).inputValue();
+  expect(await anahtarlaGonder(eski, `eski-${ad}`)).toBe(401);
+  expect(await anahtarlaGonder(yeni, `yeni-${ad}`)).toBe(202);
+
+  await kapat(page);
+  const yenile = satir(page, ad).getByRole("button", { name: `${ad}: Anahtarı yenile` });
+  expect(await kapanistanSonraOdakta(page, yenile), "kapanınca odak açan satırın yenile düğmesinde").toBe(true);
 });
 
 // Review 1 N-2: ortak pencere kabuğu, pencere yeniden açıldıktan sonra gelen eski `close` olayını yok sayar (tarayıcı

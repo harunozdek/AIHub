@@ -141,6 +141,19 @@ başlık satırının sağındaki + ("Uygulama ekle") düğmesiyle açılan penc
 ekleme yolu yoktur (Spec 0016; 0015'teki ayrı ekran kalktı). Kurallar (ServiceName tekliği, adres kuralları, 200
 sınırı) backend'dedir; ekran alan hatalarını ve mesajları backend'den alır.
 
+"Log kaynakları" ekranı (Spec 0017), AIHub'a API anahtarıyla log gönderen uygulamalar içindir:
+- **Kaynak ekleme:** + ("Log kaynağı ekle") düğmesiyle açılan pencereye uygulamanın ServiceName'i
+  girilir. Kaydedince uygulamaya özgü anahtar **bir kez** gösterilir. "Kopyala" ile alıp uygulamanın
+  `X-Api-Key` başlığına girin. Pencere kapanınca anahtar bir daha gösterilemez; kaybolursa "Anahtarı
+  yenile" ile yenisi alınır.
+- **Yenileme ve iptal:** "Anahtarı yenile" yeni anahtar üretir ve eskisini hemen iptal eder. "Anahtarı
+  iptal et" anahtarı kapatır. İkisinden sonra uygulama, yeni anahtar kendisine girilene kadar log
+  gönderemez.
+- **Kurallar:** `AIHub.Api` ve `AIHub.Panel` kaynak olamaz; bir ServiceName en fazla bir kez kaynak olur.
+- **Anahtar artık yalnızca bu ekrandan üretilir.** Bu sürümden önce veritabanına elle eklenmiş
+  anahtarlar, güncellemede listeye "Sistem" tarafından eklenmiş kaynak olarak aktarılır. Güncellemeden
+  sonra elle eklenen bir anahtar çalışır ama listede görünmez (plan 0017 risk 3).
+
 Girişten sonra ve kök adreste **Dashboard** açılır (Spec 0006): son 24 saatin önem derecesi
 sayıları, en çok hata üreten servisler, en sık exception türleri ve izlenen uygulamaların durumu.
 Her sayı, aynı pencere ve filtrelerle log listesini açar. Veri ekran açılırken bir kez yüklenir;

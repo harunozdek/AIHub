@@ -37,6 +37,60 @@ docker run -d --name aihub-dev-redis -p 6379:6379 redis:7-alpine
 
 İkisinde de bağlantı dizesini buna göre yazın.
 
+### RabbitMQ (isteğe bağlı, Spec 0019)
+
+Backend'de RabbitMQ yalnızca yapılandırılmıştır; henüz onu kullanan bir özellik yoktur. Çalıştırmazsanız
+hiçbir şey bozulmaz: geliştirme ayarında RabbitMQ kapalıdır (`RabbitMq:Enabled=false`).
+
+**Aracıyı başlatma.** Repo kökünden:
+
+```bash
+cp .env.example .env          # RABBITMQ_USER ve RABBITMQ_PASSWORD'ü doldurun (.env git'e girmez)
+docker compose up -d          # başlat
+docker compose down           # durdur (kuyruklar ve kalıcı mesajlar volume'da kalır)
+docker compose down -v        # durdur ve veriyi sil
+```
+
+- Kullanıcı adı ya da şifre tanımsızsa `docker compose up` eksik değişkenin adını yazarak durur. Aracı
+  varsayılan `guest` hesabıyla açılmaz.
+- Portlar yalnızca `127.0.0.1`'e açılır: mesaj portu 5672, yönetim arayüzü
+  <http://localhost:15672> (`.env`'deki kullanıcıyla giriş yapılır).
+- Port doluysa `.env`'de `RABBITMQ_AMQP_PORT` / `RABBITMQ_MANAGEMENT_PORT` değerlerini değiştirin.
+  Mesaj portunu değiştirdiyseniz backend'deki `RabbitMq:Port`'u da aynı değere ayarlayın.
+- Kullanıcı adı ve şifre yalnızca veri volume'u **ilk oluşturulurken** uygulanır. Sonradan `.env`'de
+  değiştirirseniz aracı eski bilgilerle açılır ve giriş 401 döner. Kullanıcı adını değiştirdiyseniz
+  `docker compose down -v` ile veriyi silip yeniden başlatın. Yalnızca şifreyi değiştirdiyseniz aynısını
+  yapabilir ya da şifreyi aracıda değiştirebilirsiniz:
+  `docker compose exec rabbitmq rabbitmqctl change_password <kullanıcı> <yeni şifre>`.
+
+**Aracıyı doğrulama** (tek komut, kabuktan bağımsız; container'ın içinde koşar):
+
+```bash
+docker compose exec rabbitmq rabbitmq-diagnostics -q check_port_connectivity
+```
+
+Kimlik bilgisini de doğrulamak için yönetim arayüzüne `.env`'deki kullanıcıyla giriş yapın ya da Git
+Bash'te `curl -fsS -u '<kullanıcı>:<şifre>' http://127.0.0.1:<yönetim portu>/api/whoami` çalıştırın.
+Yönetim portu varsayılan olarak 15672'dir; `.env`'de değiştirdiyseniz `RABBITMQ_MANAGEMENT_PORT` değerini
+yazın. Şifreyi tek tırnak içinde yazın. `.env`'i kabuğa `source` etmeyin: `$`, boşluk, `#` ya da tırnak içeren bir şifreyi
+kabuk Compose'dan farklı yorumlar.
+
+**Backend'de açma.** Sunucu, port ve sanal host `appsettings.Development.json`'dadır. Açma anahtarı,
+kullanıcı adı ve şifre sırdır ve user-secrets ile verilir. Backend `.env`'i okumaz; `.env`'deki
+değerleri buraya ayrıca yazın:
+
+```bash
+cd src/AIHub.Api
+dotnet user-secrets set "RabbitMq:Enabled" "true"
+dotnet user-secrets set "RabbitMq:UserName" "<.env'deki RABBITMQ_USER>"
+dotnet user-secrets set "RabbitMq:Password" "<.env'deki RABBITMQ_PASSWORD>"
+```
+
+- RabbitMQ açıkken bir ayar geçersizse API başlamaz. Hata mesajı geçersiz alanın adını söyler
+  (boş sunucu, 1–65535 dışında port, boş kullanıcı adı ya da şifre).
+- Aracı çalışmıyorsa API yine açılır ve `/health` etkilenmez. Bağlantı ilk kullanımda kurulur.
+- Kapatmak için: `dotnet user-secrets remove "RabbitMq:Enabled"`.
+
 ### 2. API (`http://localhost:5009`)
 
 Bağlantı dizeleri, oturum token'ının imza anahtarı ve ilk yönetici hesabı sır sayılır.

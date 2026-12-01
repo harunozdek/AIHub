@@ -1,5 +1,6 @@
 using AIHub.Application.Abstractions;
 using AIHub.Infrastructure.Health;
+using AIHub.Infrastructure.Messaging;
 using AIHub.Infrastructure.Monitoring;
 using AIHub.Infrastructure.Persistence;
 using AIHub.Infrastructure.Queue;
@@ -8,6 +9,7 @@ using AIHub.Infrastructure.Time;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using RabbitMQ.Client;
 using StackExchange.Redis;
 
 namespace AIHub.Infrastructure;
@@ -62,12 +64,48 @@ public static class DependencyInjection
             services.AddHostedService<HealthCheckWorker>();
         }
 
+        AddRabbitMq(services, configuration);
+
         // Backend'in sağlık adresi (Spec 0008, R-1): iki denetim paralel koşar, her biri kendi süresiyle sınırlı.
         services.AddHealthChecks()
             .AddCheck<PostgresHealthCheck>("postgres", timeout: BagimlilikDenetimleri.Timeout)
             .AddCheck<RedisHealthCheck>("redis", timeout: BagimlilikDenetimleri.Timeout);
 
         return services;
+    }
+
+    /// <summary>
+    /// RabbitMQ (Spec 0019): kapalıysa hiçbir şey yapmaz; açıksa ayarları doğrular ve bağlantı fabrikasını kaydeder.
+    /// Açılışta bağlantı açılmaz — aracı çalışmıyorken backend açılır ve /health etkilenmez (R-8). Henüz kullanan
+    /// bileşen yok; ilk kullanan spec Application'da kendi arayüzünü tanımlar (plan 0019, risk 3).
+    /// </summary>
+    private static void AddRabbitMq(IServiceCollection services, IConfiguration configuration)
+    {
+        // Önce yalnızca anahtar okunur: kapalıyken bölüm bağlanmaz, çevrilemeyen bir değer (ör. Port "abc") de
+        // açılışı durdurmaz (R-6, AC-7; Review 1, F-2).
+        if (!configuration.GetValue<bool>($"{RabbitMqOptions.SectionName}:Enabled"))
+        {
+            return;
+        }
+
+        var rabbitMq = configuration.GetSection(RabbitMqOptions.SectionName).Get<RabbitMqOptions>()!;
+
+        var invalid = rabbitMq.InvalidFields();
+        if (invalid.Count > 0)
+        {
+            // Geçersiz ayar geliştirici hatasıdır, gizlenmez (R-7, E-3). Mesaj yalnızca alan adlarını taşır.
+            throw new InvalidOperationException($"RabbitMq yapılandırması geçersiz: {string.Join(", ", invalid)}.");
+        }
+
+        services.AddSingleton<IConnectionFactory>(new ConnectionFactory
+        {
+            HostName = rabbitMq.Host,
+            Port = rabbitMq.Port,
+            VirtualHost = rabbitMq.VirtualHost,
+            UserName = rabbitMq.UserName,
+            Password = rabbitMq.Password,
+            ClientProvidedName = "AIHub.Api",
+        });
     }
 
     /// <summary>Migration'ları uygular. Yalnızca yapılandırma açıkça istediğinde çağrılır.</summary>

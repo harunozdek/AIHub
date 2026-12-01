@@ -1,6 +1,6 @@
 # Spec 0018 — Log kaynakları: ilk bağlantı kaydı ve son log alınma
 
-- Status: Approved
+- Status: In progress
 - Mode: lite
 - Plan: `specs/plans/0018-plan.md`
 - Source: Spec 0017'nin split'i (E-8). İstek: "log geldiğinde bu keyle oturum açma logu yazacak"

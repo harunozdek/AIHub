@@ -15,4 +15,10 @@ public sealed class ServiceApiKey
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset? RevokedAt { get; set; }
+
+    /// <summary>
+    /// Anahtarla ilk kabul edilen gönderimin zamanı (Spec 0018, R-1). İlk kez dolduran işlem bağlantı kaydını yazar;
+    /// <c>WHERE first_used_at IS NULL</c> güncellemesi aynı anda gelen gönderimlerde tek kaydı garanti eder (AC-2).
+    /// </summary>
+    public DateTimeOffset? FirstUsedAt { get; set; }
 }

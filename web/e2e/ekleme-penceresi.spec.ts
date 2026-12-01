@@ -505,6 +505,9 @@ test("G-2 süresi dolmuş oturumda pencereden kayıt giriş ekranına süre bilg
   const ad = yeniServisAdi();
   await girisYap(page, EKRAN);
   await ac(page);
+  // Arka plan yoklaması (`/durum/…`) süresi dolmuş çerezi action'dan önce görürse middleware çerezi siler ve giriş
+  // ekranı süre bilgisini gösteremez; test yalnızca action'ın yolunu sınar.
+  await page.route(/\/durum\//, (route) => route.abort());
   await context.addCookies([{ name: "aihub_session", value: await suresiDolmusOturum(), url: appUrl("/") }]);
 
   await kaydetIle(page, ad, saglikAdresi(`/${ad}`));

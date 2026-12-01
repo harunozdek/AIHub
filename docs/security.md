@@ -26,8 +26,10 @@
   - Kabul edilen risk (V1): kesintisiz anahtar geçişi yoktur; yenileme/iptalden sonra uygulama yeni anahtar
     kendisine girilene kadar log gönderemez. Kopyalanmadan kapatılan anahtar geri getirilemez, yenisi üretilir.
   - Spec 0017'den önce veritabanına elle eklenmiş anahtarlar migration'da bir kez "Sistem" adıyla kaynak olarak
-    aktarıldı. Bundan sonra elle eklenen bir anahtar çalışır ama ekranda görünmez; anahtarı elle eklemek
-    desteklenen bir yol değildir (plan 0017, risk 3).
+    aktarıldı; `AIHub.Api`/`AIHub.Panel` adları ve 200 karakteri aşan adlar aktarılmadı (anahtarları çalışır).
+    Bundan sonra elle eklenen bir anahtar çalışır ama ekranda görünmez; anahtarı elle eklemek desteklenen bir yol
+    değildir (plan 0017, risk 3). Aynı ServiceName ekrandan kaynak olarak eklenirse o ada elle eklenmiş aktif
+    anahtarlar uyarısız iptal olur ve ad tek aktif anahtarla kalır (0017 review 1 F-1).
 - **Panel (`web/`, insanlar):** AIHub'ın kendi kullanıcı hesapları, kullanıcı adı ve şifre (ADR 0002,
   Spec 0004).
   - **Şifre saklama:** Şifre yalnızca PBKDF2-HMAC-SHA256 (600.000 tur, 16 bayt tuz) hash'i olarak

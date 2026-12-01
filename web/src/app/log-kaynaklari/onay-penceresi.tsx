@@ -19,6 +19,9 @@ const metinler: Record<AnahtarIslemi, { soru: (ad: string) => string; uyari: str
   },
 };
 
+/** İptal edilmiş kaynakta yenileme: kesilecek bir gönderim yoktur (0017 review 1 N-1). */
+const AKTIF_ANAHTAR_YOK = "Bu kaynağın aktif anahtarı yok. Yeni anahtar üretilir ve bir kez gösterilir; uygulamanıza girene kadar log gönderemez.";
+
 /**
  * Anahtar işleminin onayı (Spec 0017, R-4, AC-5, AC-6). Onay işlemin bağlı uygulamanın log gönderimini keseceğini söyler.
  * İşlem sürerken düğmeler devre dışıdır; genel hatada pencere açık kalır ve anahtar değişmez. "Vazgeç" hiçbir şeyi
@@ -57,7 +60,7 @@ export function OnayIcerigi({
       <input type="hidden" name="id" value={kaynak.id} />
       <input type="hidden" name="islem" value={islem} />
       <p className="font-medium break-words">{metin.soru(kaynak.serviceName)}</p>
-      <p className="text-sm text-zinc-700 dark:text-zinc-300">{metin.uyari}</p>
+      <p className="text-sm text-zinc-700 dark:text-zinc-300">{islem === "yenile" && !kaynak.hasActiveKey ? AKTIF_ANAHTAR_YOK : metin.uyari}</p>
       <div aria-live="polite">
         {state.message && <p key={state.deneme} role="alert" className="text-sm text-red-700 dark:text-red-300">{state.message}</p>}
       </div>

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { aktarilmisKaynakEkle, anahtarlaGonder, appUrl, elleAnahtarEkle, girisYap, kaydinServisi, kaynaklariTemizle, sql, yeniServisAdi } from "./seed";
+import { aktarilmisKaynakEkle, anahtarlaGonder, appUrl, elleAnahtarEkle, girisYap, kaydinServisi, kaynaklariTemizle, sql, sqlInBackground, yeniServisAdi } from "./seed";
 
 // Spec 0017 — "Log kaynakları" ekranı: kaynak ekleme, bir kez gösterilen API anahtarı, yenileme ve iptal. Uçların yetki,
 // no-store, maskeleme ve eşzamanlılık davranışı Api testlerindedir (LogKaynagiTestleri, LogKaynagiDeposuTestleri).
@@ -240,6 +240,13 @@ test("AC-6 iptal: satır İptal edildi, anahtar yetkisiz; iptal edilmiş kaynakt
   expect(await anahtarlaGonder(anahtar, `iptal-${ad}`)).toBe(401);
   expect(await kaydinServisi(`iptal-${ad}`)).toBe("");
 
+  // Review 1 N-1: iptal edilmiş kaynakta yenileme onayı, olmayan bir anahtarın iptalinden söz etmez.
+  await k.getByRole("button", { name: `${ad}: Anahtarı yenile` }).click();
+  await expect(pencere(page)).toContainText("Bu kaynağın aktif anahtarı yok.");
+  await expect(pencere(page)).not.toContainText("Mevcut anahtar hemen iptal olur");
+  await pencere(page).getByRole("button", { name: "Vazgeç" }).click();
+  await expect(pencere(page)).toHaveCount(0);
+
   await onayla(page, ad, "Anahtarı yenile");
   const yeni = await anahtarAlani(page).inputValue();
   await kapat(page);
@@ -430,4 +437,48 @@ test("AC-10 yalnızca klavye: odak pencerede kalır ve açan düğmeye döner; K
   }
   await kapat(page);
   expect(await page.locator("main").evaluate((el) => el.scrollWidth - el.clientWidth), "içerik yatay taşmaz").toBeLessThanOrEqual(0);
+});
+
+// Review 1 F-2: işlem sürerken zorla kapanan pencerenin geç gelen iptal sonucu, bu arada açılan başka bir satırın
+// penceresini kapatmaz; iptal yine de gerçekleşir. İstek, tablo kilidiyle yavaşlatılır.
+test("review 1 F-2 zorla kapanan pencerenin geç gelen iptal sonucu sonra açılan pencereye dokunmaz", async ({ page }) => {
+  const [a, b] = [yeniServisAdi(), yeniServisAdi()];
+  for (const ad of [a, b]) {
+    await aktarilmisKaynakEkle(ad);
+    await elleAnahtarEkle(ad);
+  }
+  await girisYap(page, EKRAN);
+  await expect(satir(page, b)).toBeVisible();
+
+  const kilit = sqlInBackground("BEGIN; LOCK TABLE log_sources IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(4); COMMIT;");
+  await expect
+    .poll(() => sql("SELECT count(*) FROM pg_locks l JOIN pg_class c ON c.oid = l.relation WHERE c.relname = 'log_sources' AND l.mode = 'AccessExclusiveLock' AND l.granted"))
+    .toBe("1");
+  await onayla(page, a, "Anahtarı iptal et");
+  await expect(pencere(page).getByRole("button", { name: "İşleniyor…" })).toBeVisible();
+  // Zorla kapanış (ör. Esc'ye iki kez basma; tarayıcı ikinci kapanma isteğini engellemeye izin vermez).
+  await page.evaluate(() => document.querySelector("dialog")!.close());
+  await expect(pencere(page)).toHaveCount(0);
+
+  await satir(page, b).getByRole("button", { name: `${b}: Anahtarı yenile` }).click();
+  await expect(pencere(page)).toContainText(`${b} için yeni anahtar üretilsin mi?`);
+  await kilit;
+
+  await expect(satir(page, a), "A'nın iptali gerçekleşir").toContainText("İptal edildi", { timeout: 15_000 });
+  await expect(pencere(page), "B'nin penceresi açık kalır").toContainText(`${b} için yeni anahtar üretilsin mi?`);
+  await expect(page.getByRole("main").locator("[aria-live=polite]").filter({ hasText: `${a} anahtarı iptal edildi.` })).toHaveCount(0);
+});
+
+// Review 1 N-2: ortak pencere kabuğu, pencere yeniden açıldıktan sonra gelen eski `close` olayını yok sayar (tarayıcı
+// olayı kuyruktan, kapanıştan sonra iletir). Olay açık pencereye doğrudan gönderilerek deterministik üretilir.
+test("review 1 N-2 açık pencereye gelen eski close olayı içeriği silmez", async ({ page }) => {
+  await girisYap(page, EKRAN);
+  await arti(page).click();
+  await expect(adAlani(page)).toBeVisible();
+  await page.evaluate(() => document.querySelector("dialog")!.dispatchEvent(new Event("close")));
+  await expect(pencere(page)).toBeVisible();
+  await expect(adAlani(page)).toBeVisible();
+  await adAlani(page).fill(yeniServisAdi());
+  await kaydet(page).click();
+  await expect(anahtarAlani(page)).toHaveValue(ANAHTAR);
 });

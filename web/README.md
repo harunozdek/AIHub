@@ -152,7 +152,8 @@ sınırı) backend'dedir; ekran alan hatalarını ve mesajları backend'den alı
 - **Kurallar:** `AIHub.Api` ve `AIHub.Panel` kaynak olamaz; bir ServiceName en fazla bir kez kaynak olur.
 - **Anahtar artık yalnızca bu ekrandan üretilir.** Bu sürümden önce veritabanına elle eklenmiş
   anahtarlar, güncellemede listeye "Sistem" tarafından eklenmiş kaynak olarak aktarılır. Güncellemeden
-  sonra elle eklenen bir anahtar çalışır ama listede görünmez (plan 0017 risk 3).
+  sonra elle eklenen bir anahtar çalışır ama listede görünmez (plan 0017 risk 3). Aynı ad ekrandan
+  kaynak olarak eklenirse o elle eklenmiş anahtar uyarısız iptal olur; uygulamaya yeni anahtarı girin.
 
 Girişten sonra ve kök adreste **Dashboard** açılır (Spec 0006): son 24 saatin önem derecesi
 sayıları, en çok hata üreten servisler, en sık exception türleri ve izlenen uygulamaların durumu.

@@ -11,11 +11,14 @@ import { OnayIcerigi } from "./onay-penceresi";
 
 const ikincil = "rounded border border-zinc-300 px-3 py-1 text-sm hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800";
 
-/** Penceredeki görünüm: ekleme formu, onay ya da bir kez gösterilen anahtar. */
-type Gorunum =
+/** Penceredeki görünüm: ekleme formu, onay ya da bir kez gösterilen anahtar. `no`: görünümün ait olduğu açılış. */
+type Gorunum = { no: number } & (
   | { tur: "ekle" }
   | { tur: "onay"; islem: AnahtarIslemi; kaynak: LogSource }
-  | { tur: "anahtar"; issued: IssuedLogSourceKey };
+  | { tur: "anahtar"; issued: IssuedLogSourceKey }
+);
+
+type YeniGorunum = { tur: "ekle" } | { tur: "onay"; islem: AnahtarIslemi; kaynak: LogSource };
 
 const BASLIK = "pencere-baslik";
 
@@ -47,11 +50,14 @@ export function KaynakListesi({ kaynaklar }: { kaynaklar: LogSource[] }) {
   const [mesaj, setMesaj] = useState("");
   /** Pencereyi açan düğmenin kimliği ve satırı (odak dönüşü). */
   const acan = useRef<{ dugme: string; satir?: string } | null>(null);
+  /** Son açılışın numarası: bir işlemin sonucu yalnızca kendi açılışına uygulanır (0016 deseni; 0017 review 1 F-2). */
+  const sonAcilis = useRef(0);
 
-  function ac(yeni: Gorunum, dugme: string, satir?: string) {
+  function ac(yeni: YeniGorunum, dugme: string, satir?: string) {
     setMesaj("");
     acan.current = { dugme, satir };
-    setGorunum(yeni);
+    sonAcilis.current += 1;
+    setGorunum({ ...yeni, no: sonAcilis.current });
   }
 
   function kapat() {
@@ -70,10 +76,33 @@ export function KaynakListesi({ kaynaklar }: { kaynaklar: LogSource[] }) {
     geri?.focus();
   }
 
-  /** İşlem bitti, aynı pencere anahtar görünümüne geçer; form kalktığı için "işleniyor" burada kapanır. */
-  function anahtarGoster(issued: IssuedLogSourceKey) {
+  /**
+   * İşlem bitti, aynı pencere anahtar görünümüne geçer; form kalktığı için "işleniyor" burada kapanır. Anahtar bir kez
+   * üretilir ve geri getirilemez: pencere bu arada zorla kapanmış ya da başka bir iş için açılmışsa da gösterilir
+   * (kapalıysa yeniden açılır, kapanınca odak + düğmesine döner).
+   */
+  function anahtarGoster(issued: IssuedLogSourceKey, no: number) {
     setIsleniyor(false);
-    setGorunum({ tur: "anahtar", issued });
+    if (no !== sonAcilis.current || !pencereRef.current?.open) {
+      if (!pencereRef.current?.open) acan.current = { dugme: "kaynak-ekle" };
+      sonAcilis.current += 1;
+      setGorunum({ tur: "anahtar", issued, no: sonAcilis.current });
+      return;
+    }
+    setGorunum({ tur: "anahtar", issued, no });
+  }
+
+  /**
+   * İptal tamamlandı. Sonuç kendi açılışına aitse mesaj yazılır ve pencere kapanır; pencere bu arada başka bir iş için
+   * açıldıysa o pencereye dokunulmaz (satır, liste yenilenince "İptal edildi" gösterir).
+   */
+  function iptalEdildi(kaynak: LogSource, no: number) {
+    if (no !== sonAcilis.current && pencereRef.current?.open) return;
+    setMesaj(`${kaynak.serviceName} anahtarı iptal edildi.`);
+    if (no !== sonAcilis.current) return;
+    // "Anahtarı iptal et" düğmesi liste yenilenince kalkar; odak aynı satırın "Anahtarı yenile" düğmesine döner.
+    acan.current = { dugme: `${kaynak.id}-yenile`, satir: kaynak.id };
+    kapat();
   }
 
   const baslik = gorunum ? (gorunum.tur === "onay" ? basliklar[gorunum.islem] : basliklar[gorunum.tur]) : "";
@@ -163,7 +192,7 @@ export function KaynakListesi({ kaynaklar }: { kaynaklar: LogSource[] }) {
           <>
             <PencereBasligi id={BASLIK} baslik={baslik} onKapat={kapat} kapatKilitli={isleniyor} />
             {gorunum.tur === "ekle" && (
-              <EklemeFormu onIsleniyor={setIsleniyor} onVazgec={kapat} onAnahtar={anahtarGoster} />
+              <EklemeFormu onIsleniyor={setIsleniyor} onVazgec={kapat} onAnahtar={(issued) => anahtarGoster(issued, gorunum.no)} />
             )}
             {gorunum.tur === "onay" && (
               <OnayIcerigi
@@ -171,13 +200,8 @@ export function KaynakListesi({ kaynaklar }: { kaynaklar: LogSource[] }) {
                 kaynak={gorunum.kaynak}
                 onIsleniyor={setIsleniyor}
                 onVazgec={kapat}
-                onAnahtar={anahtarGoster}
-                onIptalEdildi={() => {
-                  // "Anahtarı iptal et" düğmesi liste yenilenince kalkar; odak aynı satırın "Anahtarı yenile" düğmesine döner.
-                  acan.current = { dugme: `${gorunum.kaynak.id}-yenile`, satir: gorunum.kaynak.id };
-                  setMesaj(`${gorunum.kaynak.serviceName} anahtarı iptal edildi.`);
-                  kapat();
-                }}
+                onAnahtar={(issued) => anahtarGoster(issued, gorunum.no)}
+                onIptalEdildi={() => iptalEdildi(gorunum.kaynak, gorunum.no)}
               />
             )}
             {gorunum.tur === "anahtar" && <AnahtarGosterimi issued={gorunum.issued} onKapat={kapat} />}

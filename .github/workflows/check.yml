@@ -39,3 +39,13 @@ jobs:
           else
             echo "scripts/check.conf not present yet (pre-bootstrap) — skipping."
           fi
+      # Düşen e2e testinin izi CI makinesiyle birlikte kaybolmasın (R-03, 0012 CB-6): yalnızca hata olursa, kısa
+      # süreli artifact olarak yüklenir; repoya girmez. Açmak: npx playwright show-trace <indirilen>/trace.zip
+      - name: Upload e2e traces (failure only)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-traces
+          path: web/test-results/**/trace.zip
+          retention-days: 7
+          if-no-files-found: ignore

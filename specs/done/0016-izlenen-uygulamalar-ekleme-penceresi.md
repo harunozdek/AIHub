@@ -1,6 +1,6 @@
 # Spec 0016 — İzlenen uygulamalar: + simgesiyle açılan ekleme penceresi (mini)
 
-- Status: In progress
+- Status: Shipped
 - Mode: lite
 - Plan: `specs/plans/0016-plan.md`
 - Source: sohbet isteği "uygulama ekleme sayfasını menuden kaldır izlenen uygulamalar sayfasında sağ üst köşeye artı iconu koy bir popup açarak health olarak izlenecek uygulama için açılan popup da kaydet" (harun.ozdek, 2026-11-30); triage: CHANGE (eklemenin yeri 0015'teki ayrı ekrandan "İzlenen uygulamalar" ekranındaki pencereye taşınır; kurallar aynı kalır).
@@ -34,16 +34,16 @@ bir pencere açar ve kayıt orada yapılır. Kurallar, düzenleme, izlemeden ç�
 değişmez; rol ayrımı yapılmaz.
 
 ## Changed behavior
-- [ ] CB-1 — **Menü ve eski ekran kalkar:** Üst menüde "Uygulama ekle" bağlantısı yoktur. `/uygulama-ekle`
+- [x] CB-1 — **Menü ve eski ekran kalkar:** Üst menüde "Uygulama ekle" bağlantısı yoktur. `/uygulama-ekle`
   adresine gidilince panelin "bulunamadı" sayfası görünür; panelde başka bir ekranda ekleme formu yoktur.
-- [ ] CB-2 — **+ düğmesi:** "İzlenen uygulamalar" ekranında sayfa başlığıyla aynı satırda, sağ uçta bir
+- [x] CB-2 — **+ düğmesi:** "İzlenen uygulamalar" ekranında sayfa başlığıyla aynı satırda, sağ uçta bir
   + düğmesi vardır. Görünür metni yoktur; erişilebilir adı ve fareyle üzerine gelince çıkan ipucu
   "Uygulama ekle"dir; en az 40 × 40 px'tir. Düğme liste dolu, boş ve "Durum güncellenemedi" notuyla
   gösterilirken görünür; yükleniyor ve "yeniden dene" hata hâllerinde görünmez. Ekranda pencere dışında
   ekleme formu ya da giriş alanı yoktur. "Başlık satırı" sayfa başlığı, + düğmesi ve (varsa) başarı
   mesajından oluşur; yerleşim 0014 CB-2'deki sırayla kalır (başlık satırı, "Durum dağılımı", Ayakta ve
   Down bölümleri), başlık satırı ile "Durum dağılımı" arasında başka öğe yoktur ve 320 px'te taşmaz (E-2).
-- [ ] CB-3 — **Pencere:** + düğmesi "Uygulama ekle" başlıklı modal bir pencere açar: ServiceName ve sağlık
+- [x] CB-3 — **Pencere:** + düğmesi "Uygulama ekle" başlıklı modal bir pencere açar: ServiceName ve sağlık
   adresi alanları (görünür etiket ve 0005'teki ipuçlarıyla), "Kaydet" ve "Vazgeç" düğmeleri ve bir ×
   (kapat) düğmesi. Pencere açıkken arka plandaki ekran kullanılamaz ve ekran okuyucuya kapalıdır. Esc,
   "Vazgeç" ya da × pencereyi kapatır; pencere dışına tıklamak kapatmaz. Kapanınca girilen değerler
@@ -51,7 +51,7 @@ değişmez; rol ayrımı yapılmaz.
   güncellenir ya da Down uyarısı belirirse pencere açık kalır; girilen değerler ve odak kaybolmaz (E-3).
   Kayıt sürerken ("Kaydediliyor…") "Vazgeç" ve × devre dışıdır, Esc pencereyi kapatmaz; pencere yine de
   kapanırsa (tarayıcı sınırı) ve kayıt başarılı olursa başarı mesajı başlık satırında görünür (review 1 F-1).
-- [ ] CB-4 — **Kayıt:** Kurallara uyan değerlerle "Kaydet" seçilince uygulama izlemeye alınır.
+- [x] CB-4 — **Kayıt:** Kurallara uyan değerlerle "Kaydet" seçilince uygulama izlemeye alınır.
   - Kaydedilirken düğme "Kaydediliyor…" yazar ve ikinci kez seçilemez.
   - Ardından pencere kapanır; uygulama listede sayfa yenilenmeden Bilinmiyor durumuyla Ayakta
     bölümünde görünür (0012'deki gibi ekleyen yazmaz); başlık satırında, + düğmesinin solunda
@@ -63,7 +63,7 @@ değişmez; rol ayrımı yapılmaz.
     izlenen ServiceName ServiceName alanının yanında; 200 sınırında 0005 AC-11'deki neden; sistem yanıt
     vermezken "İşlem şu anda yapılamıyor. Lütfen biraz sonra yeniden deneyin.") pencere açık kalır,
     girilen değerler alanlarda kalır, uygulama eklenmez.
-- [ ] CB-5 — **Klavye ve ekran okuyucu:** + düğmesine Tab ile ulaşılır; ana içerikteki ilk odak durağıdır.
+- [x] CB-5 — **Klavye ve ekran okuyucu:** + düğmesine Tab ile ulaşılır; ana içerikteki ilk odak durağıdır.
   Ekleme yalnızca klavyeyle tamamlanır. Pencere açılınca odak ServiceName alanına gider ve Tab pencerenin
   dışına çıkmaz. Alan hataları alanlara bağlıdır; hata mesajları ve başarı mesajı ekran okuyucuya
   duyurulur; reddedilen kayıtta odak ilk hatalı alana, alan hatası yoksa ServiceName alanına gider.
@@ -72,17 +72,17 @@ değişmez; rol ayrımı yapılmaz.
   taşmaz.
 
 ## Preserved behavior
-- [ ] PB-1 — **İzleme ekranı:** Durum simgeleri, "Durum dağılımı" grafiği, Ayakta ve Down bölümleri
+- [x] PB-1 — **İzleme ekranı:** Durum simgeleri, "Durum dağılımı" grafiği, Ayakta ve Down bölümleri
   (sıralama, başlık sayıları, kartlar), satırdaki "Düzenle" ve onaylı "İzlemeden çıkar", 10 saniyede bir
   güncelleme ve "Durum güncellenemedi" notu 0012, 0013 ve 0014'teki gibi çalışır. Boş durum metni
   "Henüz izlenen uygulama yok"tur.
-- [ ] PB-2 — **Kurallar:** ServiceName tekliği, adres kuralları, 200 sınırı, AIHub'ın kendi kaydı ve
+- [x] PB-2 — **Kurallar:** ServiceName tekliği, adres kuralları, 200 sınırı, AIHub'ın kendi kaydı ve
   yeniden eklenen uygulamanın Bilinmiyor'dan başlaması 0005'teki gibidir; sistem düzeyindeki davranış
   değişmez.
-- [ ] PB-3 — **Yetki:** Oturum kanıtı olmadan uygulama eklenemez, değiştirilemez, çıkarılamaz (0005 AC-1);
+- [x] PB-3 — **Yetki:** Oturum kanıtı olmadan uygulama eklenemez, değiştirilemez, çıkarılamaz (0005 AC-1);
   oturumsuz kullanıcı "İzlenen uygulamalar" ekranını göremez. Kayıt sırasında oturum düşmüşse kullanıcı
   bugünkü gibi giriş ekranına yönlenir (E-4). Rol ayrımı yoktur.
-- [ ] PB-4 — **Panelin geri kalanı:** Üst menünün kalan bağlantıları (Dashboard, Loglar, Kullanıcılar,
+- [x] PB-4 — **Panelin geri kalanı:** Üst menünün kalan bağlantıları (Dashboard, Loglar, Kullanıcılar,
   İzlenen uygulamalar, Şifre değiştir, Çıkış yap), Down uyarısı, dashboard ve diğer ekranlar bugünkü gibi
   çalışır.
 
@@ -99,7 +99,7 @@ değişmez; rol ayrımı yapılmaz.
 - Split: gerekmedi (tek yeteneğin yeri değişir; 5 CB + 4 PB; self-critique E-7).
 
 ## Definition of Done
-- [ ] `scripts/check` green
-- [ ] Independent review done; real findings fixed, noise rejected with written rationale
-- [ ] Criterion ↔ evidence table complete for CB-* **and** PB-* (UI: before/after screenshots)
-- [ ] Spec moved to `specs/done/` (immutable there)
+- [x] `scripts/check` green
+- [x] Independent review done; real findings fixed, noise rejected with written rationale
+- [x] Criterion ↔ evidence table complete for CB-* **and** PB-* (UI: before/after screenshots)
+- [x] Spec moved to `specs/done/` (immutable there)

@@ -14,7 +14,8 @@ test("@bos-depo hiç kayıt yokken 'Henüz log kaydı yok' görünür", async ({
 });
 
 // Spec 0005, AC-10 ve Spec 0014, CB-1, CB-3: depoda izlenen uygulama yokken yalnızca boş durum görünür; ekleme formu ve
-// bir forma ya da başka bir ekrana yönlendiren açıklama yoktur (0005'in "ekleme yolu" kalktı).
+// bir forma ya da başka bir ekrana yönlendiren açıklama yoktur. Spec 0016 (Supersedes 0014 CB-1, CB-3): başlık satırında
+// "Uygulama ekle" (+) düğmesi vardır; pencere kapalıyken form ve alan yoktur.
 test("@bos-depo hiç izlenen uygulama yokken yalnızca 'Henüz izlenen uygulama yok' görünür; ekleme formu ve yönlendirme yok", async ({ page }) => {
   await girisYap(page, "/izlenen-uygulamalar");
 
@@ -22,7 +23,8 @@ test("@bos-depo hiç izlenen uygulama yokken yalnızca 'Henüz izlenen uygulama 
   await expect(bos).toBeVisible();
   await expect(bos).toHaveText("Henüz izlenen uygulama yok");
   await expect(page.getByRole("form", { name: "Uygulama ekle" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /Uygulama ekle/ })).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("button", { name: "Uygulama ekle", exact: true })).toBeVisible();
   await expect(page.getByRole("main").getByRole("textbox")).toHaveCount(0);
   await expect(page.getByRole("main").getByRole("link")).toHaveCount(0);
   await expect(page.getByRole("table")).toHaveCount(0);

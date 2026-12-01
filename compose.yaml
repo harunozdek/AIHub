@@ -1,0 +1,28 @@
+# Yerel geliştirme altyapısı (Spec 0019) — yalnızca RabbitMQ.
+# Kullanım ve backend ayarları: web/README.md, "RabbitMQ (isteğe bağlı)".
+#   Başlat:            docker compose up -d
+#   Durdur:            docker compose down       (veri volume'da kalır)
+#   Veriyle sil:       docker compose down -v
+# Kullanıcı ve şifre depo kökündeki .env'den gelir (.env.example'ı kopyalayın); .env git'e girmez.
+name: aihub
+
+services:
+  rabbitmq:
+    image: rabbitmq:4.1.8-management
+    # RabbitMQ veriyi düğüm adına (rabbit@<hostname>) göre saklar; sabit olmazsa yeniden oluşturulan
+    # konteyner volume'daki veriyi görmez (plan 0019, risk 1).
+    hostname: aihub-rabbitmq
+    environment:
+      # Tanımsızsa compose değişkenin adını söyleyerek durur; varsayılan guest/guest ile açılmaz (R-4).
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?RABBITMQ_USER tanımlı değil; .env.example'ı .env olarak kopyalayıp doldurun}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD tanımlı değil; .env.example'ı .env olarak kopyalayıp doldurun}
+    ports:
+      # Yalnızca yerel makineden erişilir (R-1).
+      - "127.0.0.1:${RABBITMQ_AMQP_PORT:-5672}:5672"
+      - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    restart: unless-stopped
+
+volumes:
+  rabbitmq-data:

@@ -24,8 +24,8 @@ type Props = {
  * "Düzenle" formu (Spec 0005, User experience): alan yanında doğrulama hataları, kaydediliyor ve başarılı durumları.
  * Yalnızca adres değişir. Formun taslağı ve son hatası satırın dışında tutulur (Spec 0012, CB-6).
  *
- * "Uygulama ekle" formu bu ekrandan kalktı (Spec 0014, CB-1); ekleme "Uygulama ekle" ekranındadır (Spec 0015). Bu bileşen
- * ekleme action'ını içe aktarmaz, böylece bu ekranda görünmeyen ama çağrılabilen bir ekleme yolu da olmaz (E-2).
+ * Bu bileşen yalnızca düzenleme formudur (Spec 0014, CB-1); ekleme başlık satırındaki + düğmesiyle açılan penceredir
+ * (`ekleme-penceresi.tsx`, Spec 0016). Bu bileşen ekleme action'ını içe aktarmaz.
  */
 export function UygulamaFormu(props: Props) {
   const edit = props.mode === "edit";

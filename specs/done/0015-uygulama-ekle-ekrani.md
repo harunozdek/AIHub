@@ -1,6 +1,6 @@
 # Spec 0015 — İzlenen uygulama ekleme: ayrı "Uygulama ekle" ekranı (mini)
 
-- Status: In progress
+- Status: Shipped
 - Mode: lite
 - Plan: `specs/plans/0015-plan.md`
 - Source: sohbet isteği "izlenen uygulama (servis) ekleme için yeni yer: 0014'te izlenen-uygulamalar ekranından kaldırılan 'Uygulama ekle' adımı başka bir yerde yapılacak" (harun.ozdek, 2026-11-30); 0014 Out of scope'taki "Uygulama eklemenin yeni yeri (ayrı bir spec)" maddesi; triage: CHANGE (panelde ekleme yolu geri gelir, yeri değişir; kurallar aynı kalır).
@@ -29,14 +29,14 @@ yapmış kullanıcı burada ServiceName ve sağlık adresi girerek uygulamayı i
 gibidir. "İzlenen uygulamalar" ekranı, düzenleme ve izlemeden çıkarma değişmez; rol ayrımı yapılmaz.
 
 ## Changed behavior
-- [ ] CB-1 — **Menü ve ekran:** Giriş yapmış kullanıcının üst menüsünde, "İzlenen uygulamalar"
+- [x] CB-1 — **Menü ve ekran:** Giriş yapmış kullanıcının üst menüsünde, "İzlenen uygulamalar"
   bağlantısından hemen sonra "Uygulama ekle" bağlantısı vardır ve "Uygulama ekle" ekranını açar.
   - Ekranın başlığı "Uygulama ekle"dir; ekranda ServiceName ve sağlık adresi alanları (görünür etiket ve
     0005'teki ipucu metinleriyle) ve "Uygulama ekle" düğmesi vardır.
   - Oturumsuz kullanıcı menüyü ve ekranı göremez; ekranın adresine gidince giriş ekranına yönlenir.
   - Ekran açılırken veri yüklemez; yükleniyor, boş ya da hata hâli yoktur. Formun durumları: boş form,
     kaydediliyor, başarılı, alan hatası, genel hata (self-critique E-5).
-- [ ] CB-2 — **Başarılı ekleme:** Kurallara uyan bir ServiceName ve sağlık adresiyle "Uygulama ekle"
+- [x] CB-2 — **Başarılı ekleme:** Kurallara uyan bir ServiceName ve sağlık adresiyle "Uygulama ekle"
   seçilince uygulama izlemeye alınır.
   - Kaydedilirken düğme "Kaydediliyor…" yazar ve ikinci kez seçilemez.
   - Ardından kullanıcı aynı ekranda kalır; "<ServiceName> izlemeye alındı." mesajı ve "İzlenen
@@ -45,7 +45,7 @@ gibidir. "İzlenen uygulamalar" ekranı, düzenleme ve izlemeden çıkarma deği
   - Eklenen uygulama "İzlenen uygulamalar" ekranında Bilinmiyor durumuyla Ayakta bölümünde görünür;
     0012'deki gibi ekleyen yazmaz. İlk denetimden sonra durumu güncellenir. Arka arkaya birden çok
     uygulama eklenebilir.
-- [ ] CB-3 — **Reddedilen ekleme:** Aşağıdakilerin her birinde uygulama eklenmez, başarı mesajı çıkmaz:
+- [x] CB-3 — **Reddedilen ekleme:** Aşağıdakilerin her birinde uygulama eklenmez, başarı mesajı çıkmaz:
   - Geçersiz ServiceName ve 0005 AC-3'teki kural dışı adresler: ilgili alanın yanında mesaj.
   - Zaten izlenen bir ServiceName: ServiceName alanının yanında mesaj (0005 AC-2).
   - 200 izlenen uygulama varken: eklenemeyişin nedeni ekranda yazar (0005 AC-11).
@@ -54,23 +54,23 @@ gibidir. "İzlenen uygulamalar" ekranı, düzenleme ve izlemeden çıkarma deği
 
   Her durumda girilen ServiceName ve sağlık adresi alanlarda kalır; kullanıcı yalnızca hatalı olanı
   düzeltir (E-2). Önceki eklemenin başarı mesajı kalkar (E-4).
-- [ ] CB-4 — **Klavye ve ekran okuyucu:** Menüdeki bağlantıdan eklemenin sonuna kadar her şey yalnızca
+- [x] CB-4 — **Klavye ve ekran okuyucu:** Menüdeki bağlantıdan eklemenin sonuna kadar her şey yalnızca
   klavyeyle yapılır. Alan hataları alanlara bağlıdır; hata ve başarı mesajları ekran okuyucuya
   duyurulur. Başarılı eklemeden sonra odak ServiceName alanına, reddedilen eklemeden sonra ilk hatalı
   alana gider (E-3). Ekranda açık ve koyu temada WCAG 2.1 AA ihlali yoktur. Ekran 320 px genişlikte yatay
   taşmaz (üst menünün kendi taşması hariç; Out of scope).
 
 ## Preserved behavior
-- [ ] PB-1 — **"İzlenen uygulamalar" ekranı:** 0014'teki hâliyle kalır: ekranın içeriğinde ekleme formu,
+- [x] PB-1 — **"İzlenen uygulamalar" ekranı:** 0014'teki hâliyle kalır: ekranın içeriğinde ekleme formu,
   düğmesi ya da bağlantısı yoktur (0014 CB-1), yerleşim, boş durum, klavye sırası ve erişilebilirlik
   0014 CB-2…CB-4'teki gibidir. Düzenleme, izlemeden çıkarma, durum grafiği ve Ayakta/Down bölümleri
   0012 ve 0013'teki gibi çalışır.
-- [ ] PB-2 — **Kurallar:** ServiceName tekliği, adres kuralları, 200 sınırı, AIHub'ın kendi kaydı ve
+- [x] PB-2 — **Kurallar:** ServiceName tekliği, adres kuralları, 200 sınırı, AIHub'ın kendi kaydı ve
   izlemeden çıkarılıp yeniden eklenen uygulamanın Bilinmiyor durumundan başlaması 0005'teki gibidir.
   Bu kuralların sistem düzeyindeki davranışı değişmez.
-- [ ] PB-3 — **Yetki:** Oturum kanıtı olmadan uygulama eklenemez, değiştirilemez, çıkarılamaz (0005
+- [x] PB-3 — **Yetki:** Oturum kanıtı olmadan uygulama eklenemez, değiştirilemez, çıkarılamaz (0005
   AC-1). Rol ayrımı yoktur; giriş yapmış her kullanıcı ekleyebilir.
-- [ ] PB-4 — **Panelin geri kalanı:** Üst menünün diğer bağlantıları (Dashboard, Loglar, Kullanıcılar,
+- [x] PB-4 — **Panelin geri kalanı:** Üst menünün diğer bağlantıları (Dashboard, Loglar, Kullanıcılar,
   İzlenen uygulamalar, Şifre değiştir, Çıkış yap), Down uyarısı (yeni ekran dahil her ekranda), oturum
   düşmesi ve diğer ekranlar bugünkü gibi çalışır.
 
@@ -89,7 +89,7 @@ gibidir. "İzlenen uygulamalar" ekranı, düzenleme ve izlemeden çıkarma deği
 - Split: gerekmedi (tek yetenek, 4 CB + 4 PB; self-critique E-8).
 
 ## Definition of Done
-- [ ] `scripts/check` green
-- [ ] Independent review done; real findings fixed, noise rejected with written rationale
-- [ ] Criterion ↔ evidence table complete for CB-* **and** PB-* (UI: before/after screenshots)
-- [ ] Spec moved to `specs/done/` (immutable there)
+- [x] `scripts/check` green
+- [x] Independent review done; real findings fixed, noise rejected with written rationale
+- [x] Criterion ↔ evidence table complete for CB-* **and** PB-* (UI: before/after screenshots)
+- [x] Spec moved to `specs/done/` (immutable there)

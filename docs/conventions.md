@@ -23,6 +23,8 @@
   geliştirme makinesinde 10.0.4xx, CI'da `10.0.x`). ASP.NET Core 10.
 - **Veritabanı:** PostgreSQL, EF Core + Npgsql sağlayıcısı. `Metadata` alanı `JSONB`.
 - **Önbellek/kuyruk:** Redis — log akışı için Redis Stream, ayrıca rate limiting.
+- **Mesaj aracısı:** RabbitMQ (`RabbitMQ.Client`, yalnızca `Infrastructure`; Spec 0019). Yalnızca
+  yapılandırılmıştır, henüz kullanan yok; log akışı Redis Stream'de kalır. Yerelde `compose.yaml`.
 - **Frontend:** Next.js (App Router) + TypeScript + Tailwind CSS, Node **24** (`web/`).
 - **Test:** xUnit + `WebApplicationFactory`; panel için Playwright (`docs/testing.md`).
 

@@ -180,4 +180,5 @@ A screenshot proves a criterion only against the spec's "User experience": every
 Flaky tests are fixed, not retried or skipped — see R-03. Evidence of a fix: 5 consecutive green runs.
 When an e2e test fails, Playwright keeps its trace in `web/test-results/` (git-ignored, cleared at
 the start of the next run): open it with `npx playwright show-trace <path>/trace.zip` before
-re-running — a flaky failure that is not reproducible later is diagnosed from that trace.
+re-running — a flaky failure that is not reproducible later is diagnosed from that trace. In CI, a
+failing run uploads the same traces as the `e2e-traces` artifact (7 days).

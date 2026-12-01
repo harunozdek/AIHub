@@ -69,8 +69,9 @@ docker compose exec rabbitmq rabbitmq-diagnostics -q check_port_connectivity
 ```
 
 Kimlik bilgisini de doğrulamak için yönetim arayüzüne `.env`'deki kullanıcıyla giriş yapın ya da Git
-Bash'te `curl -fsS -u '<kullanıcı>:<şifre>' http://127.0.0.1:15672/api/whoami` çalıştırın. Şifreyi tek
-tırnak içinde yazın. `.env`'i kabuğa `source` etmeyin: `$`, boşluk, `#` ya da tırnak içeren bir şifreyi
+Bash'te `curl -fsS -u '<kullanıcı>:<şifre>' http://127.0.0.1:<yönetim portu>/api/whoami` çalıştırın.
+Yönetim portu varsayılan olarak 15672'dir; `.env`'de değiştirdiyseniz `RABBITMQ_MANAGEMENT_PORT` değerini
+yazın. Şifreyi tek tırnak içinde yazın. `.env`'i kabuğa `source` etmeyin: `$`, boşluk, `#` ya da tırnak içeren bir şifreyi
 kabuk Compose'dan farklı yorumlar.
 
 **Backend'de açma.** Sunucu, port ve sanal host `appsettings.Development.json`'dadır. Açma anahtarı,

@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { appUrl, ayaktaSatiri, downKarti, girisYap, izlemeBolumu, izlemeleriTemizle, saglikAdresi, saglikAyarla, sql, sqlInBackground, uygulamaEkle, uygulamaOgesi, yeniServisAdi } from "./seed";
+import { appUrl, ayaktaSatiri, downKarti, girisYap, izlemeBolumu, izlemeleriTemizle, saglikAdresi, saglikAyarla, sql, sqlInBackground, suresiDolmusOturum, uygulamaEkle, uygulamaOgesi, yeniServisAdi } from "./seed";
 
 // Spec 0016 — "İzlenen uygulamalar" ekranında + düğmesiyle açılan ekleme penceresi. 0015'in "Uygulama ekle" ekranının
 // testleri (uygulama-ekle.spec.ts) bu dosyada pencere için yeniden yazıldı (plan 0016 risk 2; Supersedes 0015 CB-1, CB-2).
@@ -497,6 +497,22 @@ test("0016 CB-4 sistem yanıt vermezken genel hata, değerler korunur", async ({
   } finally {
     await sql("ALTER TABLE monitored_apps_e2e_ariza RENAME TO monitored_apps");
   }
+});
+
+// G-2 (0016 VERIFY bulgusu; hata düzeltme reprodüksiyonu): pencere açıkken oturumun süresi dolarsa "Kaydet" kullanıcıyı
+// süre bilgisiyle giriş ekranına götürür (0004 AC-10, R-8, R-9); hata ekranı çıkmaz, uygulama eklenmez.
+test("G-2 süresi dolmuş oturumda pencereden kayıt giriş ekranına süre bilgisiyle götürür, uygulama eklenmez", async ({ page, context }) => {
+  const ad = yeniServisAdi();
+  await girisYap(page, EKRAN);
+  await ac(page);
+  await context.addCookies([{ name: "aihub_session", value: await suresiDolmusOturum(), url: appUrl("/") }]);
+
+  await kaydetIle(page, ad, saglikAdresi(`/${ad}`));
+
+  await expect(page).toHaveURL((url) => url.pathname === "/giris" && url.searchParams.get("returnTo") === EKRAN);
+  await expect(page.getByRole("status")).toContainText("Oturumunuzun süresi doldu");
+  await expect(page.getByText("İzlenen uygulamalar şu anda okunamıyor.")).toHaveCount(0);
+  expect(await sql(`SELECT count(*) FROM monitored_apps WHERE service_name = '${ad}'`)).toBe("0");
 });
 
 // Spec 0016, CB-5: + düğmesi ana içerikte ilk odak durağı; ekleme yalnızca klavyeyle; odak pencerede kalır; hata ve

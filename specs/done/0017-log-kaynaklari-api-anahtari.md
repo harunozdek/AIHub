@@ -1,6 +1,6 @@
 # Spec 0017 — Log kaynakları: uygulama ekleme ve API anahtarı yönetimi
 
-- Status: In progress
+- Status: Shipped
 - Mode: lite
 - Plan: `specs/plans/0017-plan.md`
 - Source: sohbet isteği "loglari yazabilmek için 3. parti uygulama api vererek yapıyı daha öncesinde
@@ -123,51 +123,62 @@ uygulamanın bağlandığını gösteren kayıt Spec 0018'dir.
   alınma); kabul edildi — harun.ozdek, 2026-11-30. 0018, 0017 ship edildikten sonra planlanır.
 
 ## Acceptance criteria
-- [ ] AC-1 — Giriş yapmış kullanıcı üst menüde "İzlenen uygulamalar"dan sonra "Log kaynakları"
+- [x] AC-1 — Giriş yapmış kullanıcı üst menüde "İzlenen uygulamalar"dan sonra "Log kaynakları"
   bağlantısını görür. Ekran boşken "Henüz log kaynağı yok" yazar; liste yüklenemezse "yeniden dene"
   seçeneği görünür ve seçilince liste yeniden yüklenir. Oturumsuz kullanıcı ekrana gidince giriş
   ekranına yönlenir.
-- [ ] AC-2 — + düğmesiyle açılan pencerede geçerli bir ServiceName kaydedilince anahtar bir kez
+- [x] AC-2 — + düğmesiyle açılan pencerede geçerli bir ServiceName kaydedilince anahtar bir kez
   gösterilir ("Kopyala" ve uyarı metniyle); "Kapat" ile pencere kapanınca kaynak listede "Aktif" durumla,
   ekleyen ve zamanla görünür. Pencere yeniden açıldığında ya da sayfa yenilendiğinde anahtar bir daha
   görünmez. Baştaki/sondaki boşluklar kırpılarak saklanır.
-- [ ] AC-3 — Boş/yalnızca boşluk ya da sınırı aşan ServiceName, `AIHub.Api`/`AIHub.Panel` ve zaten log
+- [x] AC-3 — Boş/yalnızca boşluk ya da sınırı aşan ServiceName, `AIHub.Api`/`AIHub.Panel` ve zaten log
   kaynağı olan ServiceName (0005'teki karşılaştırmayla) alan yanında reddedilir; sınırdaki uzunluk kabul
   edilir. Reddedilen kayıtta pencere açık kalır, değer korunur, kaynak eklenmez ve anahtar üretilmez.
   Sistem yanıt vermezken genel hata mesajı görünür.
-- [ ] AC-4 — Gösterilen anahtarla yapılan geçerli gönderim kabul edilir ve kayıt o kaynağın
+- [x] AC-4 — Gösterilen anahtarla yapılan geçerli gönderim kabul edilir ve kayıt o kaynağın
   ServiceName'iyle saklanır (gövdede başka ad gönderilse de).
-- [ ] AC-5 — "Anahtarı yenile" onaylanınca yeni anahtar bir kez gösterilir; eski anahtarla yapılan
+- [x] AC-5 — "Anahtarı yenile" onaylanınca yeni anahtar bir kez gösterilir; eski anahtarla yapılan
   gönderim yetkisiz yanıtı alır ve kayıt oluşmaz; yeni anahtarla gönderim kabul edilir. Onay penceresinde
   "Vazgeç" seçilirse anahtar değişmez ve eski anahtar çalışmaya devam eder.
-- [ ] AC-6 — "Anahtarı iptal et" onaylanınca satır "İptal edildi" gösterir; iptal edilen anahtarla
+- [x] AC-6 — "Anahtarı iptal et" onaylanınca satır "İptal edildi" gösterir; iptal edilen anahtarla
   yapılan sonraki gönderim yetkisiz yanıtı alır ve kayıt oluşmaz. İptal edilmiş kaynakta "Anahtarı
   yenile" yeni aktif anahtar üretir.
-- [ ] AC-7 — Satırda anahtarı en son üreten/iptal eden kullanıcı ve zaman görünür.
-- [ ] AC-8 — Elle oluşturulmuş anahtarı olan bir ServiceName listede ekleyen "Sistem" ile görünür; o
+- [x] AC-7 — Satırda anahtarı en son üreten/iptal eden kullanıcı ve zaman görünür.
+- [x] AC-8 — Elle oluşturulmuş anahtarı olan bir ServiceName listede ekleyen "Sistem" ile görünür; o
   ServiceName iki aktif anahtar taşıyorsa "Anahtarı iptal et" ikisini de kapatır (iki anahtarla gönderim
   de yetkisiz yanıtı alır), "Anahtarı yenile" ikisini kapatıp tek yeni anahtar üretir.
-- [ ] AC-9 — Panel oturumu olmadan ya da servis API anahtarıyla kaynak listeleme, ekleme, yenileme ve
+- [x] AC-9 — Panel oturumu olmadan ya da servis API anahtarıyla kaynak listeleme, ekleme, yenileme ve
   iptal istekleri yetkisiz yanıtı alır ve hiçbir değişiklik olmaz. Ham anahtar hiçbir hata yanıtında,
   süreç logunda ya da liste yanıtında bulunmaz; anahtar bir gönderimin Message'ında geçerse maskelenmiş
   saklanır. Anahtarı taşıyan yanıt önbelleğe alınmaz.
-- [ ] AC-10 — Ekleme, anahtar gösterimi ve onay pencereleri yalnızca klavyeyle kullanılır; odak
+- [x] AC-10 — Ekleme, anahtar gösterimi ve onay pencereleri yalnızca klavyeyle kullanılır; odak
   pencerede kalır ve kapanınca açan düğmeye döner; alan hataları, "Kopyalandı" ve "Kopyalanamadı"
   duyurulur; açık/koyu temada axe ihlali yoktur ve 320 px'te taşma yoktur.
 
 ## Definition of Done
-- [ ] Every acceptance criterion mapped to proof (test or reproducible observation)
-- [ ] `scripts/check` green
-- [ ] Independent review done; real findings fixed, noise rejected with written rationale
-- [ ] Docs / ADRs updated if behavior or architecture changed (`docs/domain.md` terim, `docs/security.md`
+- [x] Every acceptance criterion mapped to proof (test or reproducible observation)
+- [x] `scripts/check` green
+- [x] Independent review done; real findings fixed, noise rejected with written rationale
+- [x] Docs / ADRs updated if behavior or architecture changed (`docs/domain.md` terim, `docs/security.md`
       anahtar yönetimi)
-- [ ] Spec moved to `specs/done/` (it becomes immutable there)
+- [x] Spec moved to `specs/done/` (it becomes immutable there)
 
 ## Scorecard (fill at ship — honest numbers make the process improvable)
 | Metric | Value |
 |---|---|
-| Spec revisions | |
-| Fix rounds | |
-| Review findings: real / noise | |
-| Regressions introduced | |
-| Bugs escaped to production | |
+| Spec revisions | 0 |
+| Fix rounds | 2 |
+| Review findings: real / noise | 10 / 0. R1: F-1…F-4, N-1, N-2 (6). R2: R2-2, R2-3 düzeltildi; R2-1 kabul edilen risk (3). R3: N-1 (1). |
+| Regressions introduced | 0. BUILD'de bulunup aynı adımda düzeltildi: ortak pencere kabuğunda geç gelen `close` olayı içeriği siliyordu; 0016'yı da etkileyebilirdi. |
+| Bugs escaped to production | 0 |
+
+## VERIFY ve ship kararları (harun.ozdek, 2026-12-01)
+Ayrıntılı triage kayıtları için plana bakın: `specs/plans/0017-plan.md`, "Review 1/2/3 triage" bölümleri.
+
+- **Kanıt:** HEAD 5ad5ed4'te tam check `CHECK GREEN (full, 9 steps, 1085 s)`: entegrasyon 234, e2e 133. Ekran görüntüleri VERIFY'da sohbette gösterildi.
+- **G-1, AC-10'daki "320 px'te taşma yok" (kabul edilen sapma):**
+  - Ekranın içeriği (`main`) ve pencereler 320 px'e sığıyor.
+  - Üst menü 320 px'te taşıyor: sayfa 666 px. Taşma 0017'den önce de vardı: "Log kaynakları" bağlantısı olmadan 589 px; `/logs` ve `/izlenen-uygulamalar` dahil her ekranda var.
+  - Menünün dar ekran düzeni ayrı bir CHANGE olarak ele alınacak.
+- **G-2:** "Yükleniyor…" ve "Kaydediliyor…" durumları doğrudan assert edilmiyor. Kabul edildi; düşük risk.
+- **G-4, 0017 dışında:** İki kararsız test birer kez düştü: `HttpHealthProbeTestleri…zaman_asimidir` (alt sınırda pay yok) ve e2e `izlenen-uygulamalar.spec.ts:172` (0012 CB-6, 0019'da da kayıtlı). Ayrı bir R-03 işi olarak izlenecek.

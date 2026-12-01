@@ -1,6 +1,6 @@
 # Spec 0019 — RabbitMQ yerel altyapısı ve backend bağlantı ayarları
 
-- Status: In progress
+- Status: Shipped
 - Mode: lite
 - Plan: `specs/plans/0019-plan.md`
 - Source: İstek "docker da bir tane rabbitmq ayaga kaldır ve bunun configurationlarını backend projesine
@@ -85,42 +85,52 @@ eklenmez.)
 - Split: gerekmez — tek yetenek (yerel aracı + bağlantı ayarı); 10 kriter sınırda, bilerek tek tutuldu.
 
 ## Acceptance criteria
-- [ ] AC-1 — `.env` doldurulmuşken depo kökündeki tek komut aracıyı başlatır; yönetim arayüzü yerel
+- [x] AC-1 — `.env` doldurulmuşken depo kökündeki tek komut aracıyı başlatır; yönetim arayüzü yerel
   makineden `.env`'deki kullanıcıyla girişe izin verir; mesaj portu ve arayüz portu yalnızca
   `127.0.0.1`'e bağlıdır; port değişkenleri verilmezse 5672/15672, verilirse verilen portlar
   kullanılır. (R-1, R-11, R-12)
-- [ ] AC-2 — Aracı oluşturulmuş bir kuyrukla durdurulup (veri silinmeden) yeniden başlatıldığında
+- [x] AC-2 — Aracı oluşturulmuş bir kuyrukla durdurulup (veri silinmeden) yeniden başlatıldığında
   kuyruk hâlâ vardır; veri silinerek durdurulunca yoktur. (R-2)
-- [ ] AC-3 — Depoda izlenen hiçbir dosya gerçek kullanıcı adı/şifre içermez; örnek dosya yalnızca yer
+- [x] AC-3 — Depoda izlenen hiçbir dosya gerçek kullanıcı adı/şifre içermez; örnek dosya yalnızca yer
   tutucu taşır; `.env` git tarafından yok sayılır. (R-3, R-5)
-- [ ] AC-4 — Kullanıcı adı ya da şifre tanımsızken başlatma komutu eksik değişkenin adını söyleyerek
+- [x] AC-4 — Kullanıcı adı ya da şifre tanımsızken başlatma komutu eksik değişkenin adını söyleyerek
   başarısız olur ve aracı ayağa kalkmaz. (R-4)
-- [ ] AC-5 — Geçerli ayarlarla backend'in okuduğu RabbitMQ ayarları yapılandırmadaki değerlerle aynıdır
+- [x] AC-5 — Geçerli ayarlarla backend'in okuduğu RabbitMQ ayarları yapılandırmadaki değerlerle aynıdır
   (sunucu, port, sanal host, kullanıcı adı, şifre). (R-5)
-- [ ] AC-6 — RabbitMQ ayar bölümü yokken ve depodaki geliştirme ayarıyla (RabbitMQ kapalı) backend
+- [x] AC-6 — RabbitMQ ayar bölümü yokken ve depodaki geliştirme ayarıyla (RabbitMQ kapalı) backend
   açılır, `/health` sağlıklı döner ve mevcut testlerin tamamı geçer. (R-6)
-- [ ] AC-7 — RabbitMQ kapalıyken alanlar geçersiz olsa da (boş sunucu, port 0, boş şifre) backend
+- [x] AC-7 — RabbitMQ kapalıyken alanlar geçersiz olsa da (boş sunucu, port 0, boş şifre) backend
   açılır. (R-6, E-1)
-- [ ] AC-8 — RabbitMQ açıkken her geçersiz alan için (boş sunucu; port 0 ve 65536; boş kullanıcı adı; boş şifre)
+- [x] AC-8 — RabbitMQ açıkken her geçersiz alan için (boş sunucu; port 0 ve 65536; boş kullanıcı adı; boş şifre)
   açılış, alanın adını içeren bir hatayla durur; mesaj şifre değerini içermez. (R-7, R-10)
-- [ ] AC-9 — Geçerli ayarlar varken (RabbitMQ açık) ve aracı çalışmıyorken backend açılır, `/health` sağlıklı döner;
+- [x] AC-9 — Geçerli ayarlar varken (RabbitMQ açık) ve aracı çalışmıyorken backend açılır, `/health` sağlıklı döner;
   açılış loglarında şifre değeri geçmez. (R-8, R-10)
-- [ ] AC-10 — Aracı çalışırken backend'in kaydettiği bağlantı yapılandırmasıyla bir bağlantı açılabilir
+- [x] AC-10 — Aracı çalışırken backend'in kaydettiği bağlantı yapılandırmasıyla bir bağlantı açılabilir
   (tam profilde, gerçek bir aracıya karşı test — C-7 revize). Belge, aracıyı elle doğrulamak için tek
   komutluk bir adım da içerir (E-4). (R-9, R-11)
 
 ## Definition of Done
-- [ ] Every acceptance criterion mapped to proof (test or reproducible observation)
-- [ ] `scripts/check` green
-- [ ] Independent review done; real findings fixed, noise rejected with written rationale
-- [ ] Docs / ADRs updated if behavior or architecture changed
-- [ ] Spec moved to `specs/done/` (it becomes immutable there)
+- [x] Every acceptance criterion mapped to proof (test or reproducible observation)
+- [x] `scripts/check` green
+- [x] Independent review done; real findings fixed, noise rejected with written rationale
+- [x] Docs / ADRs updated if behavior or architecture changed
+- [x] Spec moved to `specs/done/` (it becomes immutable there)
 
 ## Scorecard (fill at ship — honest numbers make the process improvable)
 | Metric | Value |
 |---|---|
-| Spec revisions | |
-| Fix rounds | |
-| Review findings: real / noise | |
-| Regressions introduced | |
-| Bugs escaped to production | |
+| Spec revisions | 1 (C-7 / AC-10 revize, R-08) |
+| Fix rounds | 3 |
+| Review findings: real / noise | 8 / 3 (R1: F-1…F-5 gerçek; R2: N-1, N-2 gerçek, N-3 gürültü; R3: O-2 gerçek, O-1, O-3 gürültü; R4: yok) |
+| Regressions introduced | 1 (N-1: F-5 düzeltmesi README'de portu sabitledi; review'da yakalandı, fix-2) |
+| Bugs escaped to production | 0 |
+
+## Triage — gürültü gerekçeleri (harun.ozdek, 2026-12-01)
+- **N-3** (şifrede `'` varsa tek tırnak önerisi çalışmaz): README notu özel karakterleri zaten sayıyor;
+  yalnızca yerel geliştirme belgesi, reviewer da işlem gerektirmediğini belirtti.
+- **O-1** (README'de 5672/15672 madde içinde yazılı): hemen sonraki madde portların `.env`'den
+  değiştirildiğini söylüyor; değerler varsayılanlardır.
+- **O-3** (README satır uzunluğu): Markdown çıktısı aynı; kozmetik.
+- 0019 dışı: e2e `izlenen-uygulamalar.spec.ts:172` (0012 CB-6) bir full koşuda bir kez düştü; HEAD'deki
+  full koşu 115/115 yeşil; ayrı R-03 işi olarak 0012 altında izlenir. Ayrıca adı yakalanamayan tek
+  seferlik bir integration düşüşü görüldü (sonraki dört koşu 214/214); test adı yakalanınca ayrıca izlenir.

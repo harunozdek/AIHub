@@ -399,6 +399,6 @@ internal sealed class PatlayanAnahtarDeposu : AIHub.Application.Abstractions.IAp
 {
     public const string SizmamasiGerekenMetin = "Host=gizli-db;Password=SuperGizli";
 
-    public Task<AIHub.Domain.Common.Result<string?>> FindServiceNameAsync(string rawApiKey, CancellationToken cancellationToken) =>
+    public Task<AIHub.Domain.Common.Result<AIHub.Application.Abstractions.ApiKeyMatch?>> FindAsync(string rawApiKey, CancellationToken cancellationToken) =>
         throw new InvalidOperationException($"Beklenmeyen hata, baglanti: {SizmamasiGerekenMetin}");
 }

@@ -56,7 +56,10 @@ internal static class LogSourceEndpoints
     }
 }
 
-/// <summary>Dışa açık sözleşme: anahtar işlemi metin olarak, zamanlar UTC. Anahtar alanı yoktur.</summary>
+/// <summary>
+/// Dışa açık sözleşme: anahtar işlemi metin olarak, zamanlar UTC. Anahtar alanı yoktur. <c>lastLogReceivedAt</c>
+/// hiç log gelmediyse <c>null</c>dır (Spec 0018, R-2).
+/// </summary>
 internal sealed record LogSourceResponse(
     Guid Id,
     string ServiceName,
@@ -65,7 +68,8 @@ internal sealed record LogSourceResponse(
     string? CreatedBy,
     string KeyAction,
     DateTimeOffset KeyActionAt,
-    string? KeyActionBy)
+    string? KeyActionBy,
+    DateTimeOffset? LastLogReceivedAt)
 {
     public static LogSourceResponse From(LogSourceSummary s) => new(
         s.Id,
@@ -75,7 +79,8 @@ internal sealed record LogSourceResponse(
         s.CreatedBy,
         s.KeyAction.ToString(),
         s.KeyActionAt.ToUniversalTime(),
-        s.KeyActionBy);
+        s.KeyActionBy,
+        s.LastLogReceivedAt?.ToUniversalTime());
 }
 
 /// <summary>Ekleme ve yenileme yanıtı: ham anahtar burada, yalnızca bir kez.</summary>

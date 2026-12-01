@@ -19,6 +19,17 @@ public sealed class KeyUsageBuffer : IKeyUsageRecorder
         }
     }
 
+    public bool IsEmpty
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _pending.Count == 0;
+            }
+        }
+    }
+
     /// <summary>Bekleyen kullanımın hepsini alır ve tamponu boşaltır.</summary>
     public IReadOnlyList<KeyUsage> TakeAll()
     {

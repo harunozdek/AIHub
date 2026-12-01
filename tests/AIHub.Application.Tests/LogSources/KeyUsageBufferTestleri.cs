@@ -28,10 +28,13 @@ public sealed class KeyUsageBufferTestleri
     public void TakeAll_tamponu_bosaltir_farkli_anahtarlar_ayri_satirdir()
     {
         var tampon = new KeyUsageBuffer();
+        Assert.True(tampon.IsEmpty);
         tampon.Record(Guid.CreateVersion7(), "a", T0);
         tampon.Record(Guid.CreateVersion7(), "b", T0);
+        Assert.False(tampon.IsEmpty);
 
         Assert.Equal(2, tampon.TakeAll().Count);
+        Assert.True(tampon.IsEmpty);
         Assert.Empty(tampon.TakeAll());
     }
 

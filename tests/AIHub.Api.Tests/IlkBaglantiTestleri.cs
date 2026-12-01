@@ -1,16 +1,21 @@
 using System.Diagnostics;
 using System.Net;
+using System.Net.Http.Json;
 using System.Security.Cryptography;
+using System.Text.Json;
 using AIHub.Api.Tests.Altyapi;
 using AIHub.Application.Abstractions;
 using AIHub.Application.Ingestion;
 using AIHub.Application.LogSources;
 using AIHub.Domain.Logs;
 using AIHub.Domain.LogSources;
+using AIHub.Infrastructure.LogSources;
 using AIHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using Npgsql;
 
 namespace AIHub.Api.Tests;
@@ -330,6 +335,63 @@ public sealed class IlkBaglantiTestleri(ContainerFixture containers) : IAsyncLif
         await KuyrukIslenenekadarBekleAsync();
 
         Assert.Equal(2, await BaglantiKaydiSayisiAsync(ad));
+    }
+
+    // --- AC-4 ----------------------------------------------------------------------------------------------------
+
+    private async Task<JsonElement> ListeSatiriAsync(string servisAdi)
+    {
+        using var panel = Fabrika.PanelIstemcisi();
+        var liste = await panel.GetFromJsonAsync<JsonElement>("/api/log-sources", Ct);
+        return liste.EnumerateArray().Single(s => s.GetProperty("serviceName").GetString() == servisAdi);
+    }
+
+    [Fact]
+    public async Task AC4_bosaltmadan_sonra_liste_son_log_alinmayi_gosterir_hic_log_yoksa_bos_iptalden_sonra_korunur()
+    {
+        Baslat(migrate: true);
+        var ad = YeniAd();
+        var logsuz = YeniAd();
+        await KaynakEkleAsync(ad);
+        await KaynakEkleAsync(logsuz);
+        var anahtar = await AnahtarEkleAsync(ad);
+        await AnahtarEkleAsync(logsuz);
+        Assert.Equal(JsonValueKind.Null, (await ListeSatiriAsync(ad)).GetProperty("lastLogReceivedAt").ValueKind);
+
+        var once = DateTimeOffset.UtcNow;
+        Assert.Equal(HttpStatusCode.Accepted, await GonderAsync(anahtar, "son alinma"));
+        var sonra = DateTimeOffset.UtcNow;
+        Assert.True(await BosaltAsync());
+
+        var deger = (await ListeSatiriAsync(ad)).GetProperty("lastLogReceivedAt").GetDateTimeOffset();
+        Assert.InRange(deger, once, sonra);
+        Assert.Equal(JsonValueKind.Null, (await ListeSatiriAsync(logsuz)).GetProperty("lastLogReceivedAt").ValueKind);
+
+        using (var panel = Fabrika.PanelIstemcisi())
+        {
+            var id = (await ListeSatiriAsync(ad)).GetProperty("id").GetString();
+            Assert.Equal(HttpStatusCode.NoContent, (await panel.DeleteAsync($"/api/log-sources/{id}/key", Ct)).StatusCode);
+        }
+
+        var iptalden = await ListeSatiriAsync(ad);
+        Assert.False(iptalden.GetProperty("hasActiveKey").GetBoolean());
+        Assert.Equal(deger, iptalden.GetProperty("lastLogReceivedAt").GetDateTimeOffset());
+    }
+
+    /// <summary>
+    /// "En fazla 1 dakika geriden" (R-2): varsayılan boşaltma aralığı 30 sn. Bir boşaltma başarısız olsa bile sonraki sınır
+    /// içinde kalır. Arka plan servisi varsayılan olarak açıktır.
+    /// </summary>
+    [Fact]
+    public async Task AC4_varsayilan_bosaltma_araligi_30_sn_ve_arka_plan_servisi_acik()
+    {
+        await using var varsayilan = new AIHubFactory(containers) { ConsumerEnabled = false };
+
+        var secenekler = varsayilan.Services.GetRequiredService<IOptions<KeyUsageOptions>>().Value;
+        Assert.Equal(TimeSpan.FromSeconds(30), secenekler.FlushInterval);
+        Assert.True(secenekler.Enabled);
+        Assert.Contains(varsayilan.Services.GetServices<IHostedService>(), s => s.GetType().Name == "KeyUsageFlusher");
+
     }
 
     // --- AC-5 ----------------------------------------------------------------------------------------------------

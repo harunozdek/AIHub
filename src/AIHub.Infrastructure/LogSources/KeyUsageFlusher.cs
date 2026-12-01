@@ -11,6 +11,7 @@ namespace AIHub.Infrastructure.LogSources;
 /// kalır ve sonraki turda yeniden denenir. Düzgün kapanışta son bir boşaltma yapılır (plan 0018 risk 3).
 /// </summary>
 internal sealed class KeyUsageFlusher(
+    KeyUsageBuffer buffer,
     IServiceScopeFactory scopes,
     IOptions<KeyUsageOptions> options,
     ILogger<KeyUsageFlusher> logger) : BackgroundService
@@ -38,6 +39,13 @@ internal sealed class KeyUsageFlusher(
 
     private async Task FlushAsync(CancellationToken cancellationToken)
     {
+        // Boş tamponda kapsam açılmaz ve bağımlılık çözülmez: kapanışta henüz kurulmamış bir bağımlılığı (ör. Redis
+        // bağlantısı) çözmek, sağlayıcı kapanırken hata verir.
+        if (buffer.IsEmpty)
+        {
+            return;
+        }
+
         try
         {
             await using var scope = scopes.CreateAsyncScope();
@@ -45,6 +53,11 @@ internal sealed class KeyUsageFlusher(
             {
                 logger.LogWarning("Anahtar kullanımı kaydedilemedi; sonraki boşaltmada yeniden denenecek.");
             }
+        }
+        catch (ObjectDisposedException)
+        {
+            // Servis sağlayıcı (loglayıcı dahil) kapanmış: boşaltma da hata kaydı da yapılamaz. Kullanım kaybolur; ilk
+            // bağlantı kaydı bir sonraki gönderimde yazılır (plan 0018 risk 3).
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

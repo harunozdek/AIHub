@@ -21,6 +21,9 @@ export default defineConfig({
   use: {
     ...devices["Desktop Chrome"],
     headless: true,
+    // Düşen testin izi saklanır (web/test-results/, git dışında; sonraki koşu başında silinir): bir kez düşen
+    // dalgalı bir testin nedeni izden okunabilsin (R-03, 0012 CB-6). Geçen testler için iz tutulmaz.
+    trace: "retain-on-failure",
     locale: "tr-TR",
     timezoneId: "Europe/Istanbul",
     // `locale` tarih alanının (datetime-local) gün/ay sırasını belirlemez; sıra tarayıcının kendi

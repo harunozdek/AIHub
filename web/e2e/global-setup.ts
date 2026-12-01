@@ -75,6 +75,9 @@ export default async function globalSetup() {
         Monitoring__TickInterval: "00:00:00.200",
         Monitoring__CheckInterval: "00:00:01",
         Monitoring__Timeout: "00:00:01",
+        // Spec 0018: anahtar kullanımı saniyede bir boşaltılır; e2e "Son log alınma"yı ve bağlantı kaydını hızla görür.
+        // Varsayılan 30 sn Api testinde doğrulanır (plan 0018).
+        KeyUsage__FlushInterval: "00:00:01",
         // Kendi kaydı (Spec 0008) e2e'de açılışta eklenmez: diğer testler listeyi boş varsayar. Kendi kayıtları
         // saglik.spec.ts'te gerçek adreslerle eklenir (plan 0008, amendment).
         SelfMonitoring__ApiHealthUrl: "",

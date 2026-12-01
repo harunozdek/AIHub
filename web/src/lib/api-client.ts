@@ -231,6 +231,8 @@ export type LogSource = {
   keyAction: "Generated" | "Revoked";
   keyActionAt: string;
   keyActionBy: string | null;
+  /** Kaynağın anahtarıyla kabul edilen en son gönderim; hiç log gelmediyse null (Spec 0018, R-2). En fazla 1 dk geriden. */
+  lastLogReceivedAt: string | null;
 };
 
 /** Ekleme ve yenileme yanıtı: ham anahtar burada, bir kez (R-2). Kalıcı bir yere yazılmaz (plan 0017 risk 4). */

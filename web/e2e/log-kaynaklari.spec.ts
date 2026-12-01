@@ -523,3 +523,92 @@ test("review 1 N-2 açık pencereye gelen eski close olayı içeriği silmez", a
   await kaydet(page).click();
   await expect(anahtarAlani(page)).toHaveValue(ANAHTAR);
 });
+
+// --- Spec 0018: ilk bağlantı kaydı ve son log alınma ---------------------------------------------------------------
+
+function sonAlinma(page: Page, ad: string) {
+  return satir(page, ad).locator("dt", { hasText: "Son log alınma" }).locator("xpath=following-sibling::dd[1]");
+}
+
+/** "Son log alınma" bir değer gösterene kadar sayfayı yeniler: ekran kendiliğinden yenilenmez (0017 E-6). */
+async function sonAlinmaDoluncaBekle(page: Page, ad: string) {
+  await expect
+    .poll(
+      async () => {
+        await page.reload();
+        return (await sonAlinma(page, ad).textContent())?.trim();
+      },
+      { timeout: 20_000, message: "Son log alınma dolmadı" },
+    )
+    .not.toBe("Henüz log gelmedi");
+}
+
+// Spec 0018, AC-1: bağlantı kaydı Loglar ekranında diğer kayıtlar gibi görünür; AIHub.Api adına, Info seviyesinde.
+test("0018 AC-1 ilk gönderimden sonra bağlantı kaydı Loglar ekranında AIHub.Api ve Info ile görünür", async ({ page }) => {
+  const ad = yeniServisAdi();
+  await girisYap(page, EKRAN);
+  const anahtar = await kaynakEkle(page, ad);
+  await kapat(page);
+  expect(await anahtarlaGonder(anahtar, `ilk-${ad}`)).toBe(202);
+
+  const mesaj = `${ad} uygulaması API anahtarıyla bağlandı.`;
+  await expect
+    .poll(
+      async () => {
+        await page.goto(appUrl("/logs?service=AIHub.Api&level=Info"));
+        return page.locator("tbody tr").filter({ hasText: mesaj }).count();
+      },
+      { timeout: 20_000, message: "bağlantı kaydı Loglar ekranında görünmedi" },
+    )
+    .toBe(1);
+  const satirMetni = await page.locator("tbody tr").filter({ hasText: mesaj }).textContent();
+  expect(satirMetni).toContain("AIHub.Api");
+  expect(satirMetni).toContain("Info");
+  expect(satirMetni).not.toContain(anahtar.slice(4, 12));
+});
+
+// Spec 0018, AC-4: "Son log alınma" dakika hassasiyetinde; hiç log yoksa "Henüz log gelmedi"; iptalden sonra korunur.
+test("0018 AC-4 Son log alınma: önce Henüz log gelmedi, gönderimden sonra dakika hassasiyetinde zaman, iptalden sonra korunur", async ({ page }) => {
+  const ad = yeniServisAdi();
+  await girisYap(page, EKRAN);
+  const anahtar = await kaynakEkle(page, ad);
+  await kapat(page);
+  await expect(sonAlinma(page, ad)).toHaveText("Henüz log gelmedi");
+
+  expect(await anahtarlaGonder(anahtar, `son-${ad}`)).toBe(202);
+  await sonAlinmaDoluncaBekle(page, ad);
+  const deger = (await sonAlinma(page, ad).textContent())!.trim();
+  // gün.ay.yıl saat:dakika ve saat dilimi; saniye yok.
+  expect(deger).toMatch(/^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2} \S+/);
+  expect(deger).not.toMatch(/\d{2}:\d{2}:\d{2}/);
+  const iso = await sonAlinma(page, ad).locator("time").getAttribute("datetime");
+  expect(Math.abs(Date.now() - Date.parse(iso!)), "gönderim zamanına yakın").toBeLessThan(60_000);
+
+  await onayla(page, ad, "Anahtarı iptal et");
+  await expect(satir(page, ad)).toContainText("İptal edildi");
+  await page.reload();
+  await expect(sonAlinma(page, ad)).toHaveText(deger);
+});
+
+// Spec 0018, AC-6: "Son log alınma" alanı açık/koyu temada axe ihlali üretmez ve 320 px'te taşmaz.
+test("0018 AC-6 Son log alınma alanı açık/koyu temada axe temiz, 320 px'te taşmaz", async ({ page }) => {
+  const [dolu, bos] = [yeniServisAdi(), yeniServisAdi()];
+  await girisYap(page, EKRAN);
+  const anahtar = await kaynakEkle(page, dolu);
+  await kapat(page);
+  await kaynakEkle(page, bos);
+  await kapat(page);
+  expect(await anahtarlaGonder(anahtar, `axe-${dolu}`)).toBe(202);
+  await sonAlinmaDoluncaBekle(page, dolu);
+  await expect(sonAlinma(page, bos)).toHaveText("Henüz log gelmedi");
+
+  for (const tema of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: tema });
+    expect(await axeIhlalleri(page), `son log alınma, ${tema}`).toEqual([]);
+  }
+
+  await page.setViewportSize({ width: 320, height: 800 });
+  expect(await page.locator("main").evaluate((el) => el.scrollWidth - el.clientWidth), "içerik yatay taşmaz").toBeLessThanOrEqual(0);
+  const kutu = (await sonAlinma(page, dolu).boundingBox())!;
+  expect(kutu.x + kutu.width, "değer sağda taşmaz").toBeLessThanOrEqual(320);
+});

@@ -43,6 +43,18 @@ Teslim iki parçadır, tek depoda: **.NET 10 backend** (`src/`) ve **Next.js yö
   log kabulü (`ApiKeyStore`) değişmez. Aktif/İptal durumu ayrı tutulmaz, iptal edilmemiş anahtar olup olmadığından
   hesaplanır. Yenile/iptal `log_sources` satırını `FOR UPDATE` ile kilitler; o ServiceName'in aktif anahtarları aynı
   işlemde iptal edilir, böylece eşzamanlı yenilemelerden sonra tek aktif anahtar kalır.
+- **Anahtar kullanımı (Spec 0018):** `POST /api/logs` kabul edildiğinde (202), Api yalnızca bellekteki tampona
+  (`KeyUsageBuffer`) anahtar kimliğini ve zamanı yazar. Bu yazım veritabanına ya da kuyruğa gitmez, kabul yanıtı
+  beklemez. Tampon anahtar başına tek satırdır.
+  - `KeyUsageFlusher` tamponu `KeyUsage:FlushInterval` aralığında (varsayılan 30 sn) boşaltır:
+    - `UPDATE service_api_keys … WHERE first_used_at IS NULL RETURNING` satır kilidiyle sıralanır. İlk kez
+      işaretlenen anahtar için bağlantı kaydı (`AIHub.Api`, `Info`) normal ingestion yoluyla, aynı işlem içinde
+      kuyruğa yazılır. Kuyruk yazılamazsa işlem geri alınır ve kayıt sonraki boşaltmada yazılır.
+    - `log_sources.last_log_received_at` `GREATEST` ile ileri alınır. Değer kaynakta tutulduğu için anahtar
+      yenilense ya da iptal edilse de korunur.
+  - Bilinen sınırlar:
+    - Api çökerse son boşaltmadan sonraki kullanım kaybolur; ilk bağlantı kaydı bir sonraki gönderimde yazılır.
+    - Kuyruğa yazılıp commit edilemeyen nadir durumda bağlantı kaydı ikinci kez yazılabilir (plan 0018 risk 3, 4).
 - **Panel okuma yüzeyi (Spec 0002):** `GET /api/panel/logs`, `/api/panel/logs/{id}` ve
   `/api/panel/services` salt okunurdur. Okuma tarafı yazma deposundan ayrı bir arayüzle
   (`ILogEntryReader`) çalışır. Testlerin kanıtladığı: panel yüzeyindeki her uç yalnızca GET kabul

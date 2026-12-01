@@ -8,6 +8,9 @@
 - Bağımlılık: Spec 0017 (Log kaynakları ekranı ve anahtar yönetimi). 0017 ship edilmeden planlanmaz.
 - Design: yok; 0017'deki "Log kaynakları" ekranına bir sütun eklenir.
 - Spec onayı: harun.ozdek, 2026-11-30 (0017 ile birlikte onaylandı).
+- Revizyon 1 (R-08, plan 0018 risk 1; harun.ozdek, 2026-12-01): 0017'nin ekranı tablo değil kart listesi.
+  "Son log alınma" bir tablo sütunu değil, karttaki etiket/değer çifti; Accessibility ve AC-6'nın ifadesi
+  buna göre düzeltildi. Davranış değişmedi.
 
 ## Intent
 Operasyon ekibi, anahtar verdiği uygulamanın gerçekten bağlanıp log gönderdiğini görmek istiyor. Bir
@@ -38,8 +41,8 @@ bu iş yüzünden yavaşlamaz ya da reddedilmez.
 - **States:** "Son log alınma" sütunu: zaman (panelin saat diliminde, dakika hassasiyetinde) ya da
   "Henüz log gelmedi". Ekranın diğer durumları 0017'deki gibidir.
 - **Design reference:** yok — 0017 ekranına bir sütun.
-- **Accessibility:** Sütun başlığı ve değerler ekran okuyucuya tablo hücresi olarak okunur; 320 px'te
-  taşma yoktur; açık/koyu temada axe ihlali yoktur.
+- **Accessibility:** "Son log alınma" etiketi ve değeri, karttaki öteki alanlar gibi etiket/değer çifti
+  olarak ekran okuyucuya birlikte okunur; 320 px'te taşma yoktur; açık/koyu temada axe ihlali yoktur.
 
 ## Constraints & out of scope
 - Her gönderim için bağlantı/oturum kaydı (C-2) kapsam dışı.
@@ -59,7 +62,7 @@ bu iş yüzünden yavaşlamaz ya da reddedilmez.
   edildikten sonra değer korunur.
 - [ ] AC-5 — Bağlantı kaydı ya da "Son log alınma" yazılamazken geçerli gönderim yine kabul edilir ve
   kabul yanıtı bu yazımı beklemez.
-- [ ] AC-6 — "Son log alınma" sütunu açık/koyu temada axe ihlali üretmez ve 320 px'te taşmaz.
+- [ ] AC-6 — "Son log alınma" alanı açık/koyu temada axe ihlali üretmez ve 320 px'te taşmaz.
 
 ## Definition of Done
 - [ ] Every acceptance criterion mapped to proof (test or reproducible observation)

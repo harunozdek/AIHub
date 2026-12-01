@@ -1,4 +1,5 @@
 using AIHub.Domain.Common;
+using AIHub.Domain.Logs;
 
 namespace AIHub.Domain.Monitoring;
 
@@ -62,18 +63,7 @@ public sealed class MonitoredApp
     }
 
     /// <summary>ServiceName log kayıtlarındaki kurala uyar: kırpılmış haliyle boş olamaz (Spec 0005, R-1).</summary>
-    public static Error? ValidateServiceName(string? serviceName)
-    {
-        var name = serviceName?.Trim();
-        if (string.IsNullOrEmpty(name))
-        {
-            return new Error("serviceName.required", "ServiceName boş olamaz.", "serviceName");
-        }
-
-        return name.Length > MonitoringLimits.ServiceNameMaxLength
-            ? new Error("serviceName.length", $"ServiceName en fazla {MonitoringLimits.ServiceNameMaxLength} karakter olabilir.", "serviceName")
-            : null;
-    }
+    public static Error? ValidateServiceName(string? serviceName) => ServiceNamePolicy.Validate(serviceName);
 
     /// <summary>
     /// Yeni adres: durum Bilinmiyor'a döner ve uygulama hemen denetime alınır (AC-9). Aynı adresle kaydetmek

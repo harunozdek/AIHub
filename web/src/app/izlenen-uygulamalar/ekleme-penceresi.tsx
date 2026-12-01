@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useEffectEvent, useRef, useState } from "react";
+import { ModalPencere, PencereBasligi } from "@/components/modal-pencere";
 import { uygulamaEkleAction, type EklemeState } from "./actions";
 
 const inputClass = "mt-1 w-full rounded border border-zinc-400 bg-white px-2 py-1.5 dark:border-zinc-600 dark:bg-zinc-900";
@@ -13,9 +14,9 @@ const fields = [
 
 /**
  * "İzlenen uygulamalar" ekranının başlık satırındaki + düğmesi ve açtığı "Uygulama ekle" penceresi (Spec 0016, CB-2–CB-5).
- * Panelde tek ekleme yolu budur. Pencere native `<dialog>` + `showModal()`: açıkken arka plan etkisizdir ve ekran
- * okuyucudan gizlenir, Esc kapatır, dışarı tıklamak kapatmaz (plan 0016 risk 1). Bütün kapanışlar `close` olayından geçer:
- * içerik kaldırılır (girilenler atılır) ve odak + düğmesine döner. Başarı mesajı başlık satırında, +
+ * Panelde tek ekleme yolu budur. Modal kabuk (Esc, Tab döngüsü, dışarı tıklamanın kapatmaması) ortak `ModalPencere`'dir
+ * (plan 0017 adım 5). Bütün kapanışlar `close` olayından geçer: içerik kaldırılır (girilenler atılır) ve odak + düğmesine
+ * döner. Başarı mesajı başlık satırında, +
  * düğmesinin solundadır; süreyle kaybolmaz, pencere yeniden açılınca kalkar (E-1). Bileşen liste ve yoklamanın dışında
  * durduğundan 10 sn'lik güncelleme açık pencereye dokunmaz (E-3).
  */
@@ -31,15 +32,6 @@ export function EklemePenceresi() {
   useEffect(() => {
     sonAcilis.current = acilisNo;
   }, [acilisNo]);
-
-  // Pencerenin içeriği yalnızca açıkken çizilir: kapalıyken ekranda (gizli de olsa) form ya da alan yoktur (CB-2) ve
-  // her açılış boş bir formla başlar (CB-3). İçerik çizildikten sonra pencere modal açılır, odak ServiceName'e gider.
-  useEffect(() => {
-    const pencere = pencereRef.current;
-    if (!acik || !pencere || pencere.open) return;
-    pencere.showModal();
-    pencere.querySelector<HTMLInputElement>("#ekle-serviceName")?.focus();
-  }, [acik]);
 
   function ac() {
     setMesaj("");
@@ -58,25 +50,6 @@ export function EklemePenceresi() {
   }
 
   /**
-   * Tab pencerenin dışına çıkmaz (CB-5): native modal arka planı etkisiz yapar ama son öğeden sonra odak tarayıcı arayüzüne
-   * geçer. Son öğeden Tab ilkine, ilkinden Shift+Tab sonuncusuna döner.
-   */
-  function tabDongusu(e: React.KeyboardEvent<HTMLDialogElement>) {
-    if (e.key !== "Tab") return;
-    const odaklanabilir = [...e.currentTarget.querySelectorAll<HTMLElement>("button, input")].filter((el) => !el.hasAttribute("disabled"));
-    if (odaklanabilir.length === 0) return;
-    const ilk = odaklanabilir[0];
-    const son = odaklanabilir[odaklanabilir.length - 1];
-    if (!e.shiftKey && document.activeElement === son) {
-      e.preventDefault();
-      ilk.focus();
-    } else if (e.shiftKey && document.activeElement === ilk) {
-      e.preventDefault();
-      son.focus();
-    }
-  }
-
-  /**
    * Başarı bildirimi pencere içeriğinden bağımsızdır: içerik kapanınca kalksa da gönderim sürer ve sonucu buraya gelir;
    * pencere bir şekilde kapanmışsa da mesaj görünür (review 1 F-1). Gönderim sürerken pencere zorla kapanıp yeniden
    * açıldıysa eski gönderimin sonucu yeni pencereyi kapatmaz ve girilenleri silmez; yeni pencere açıkken mesaj da
@@ -86,11 +59,6 @@ export function EklemePenceresi() {
     if (gonderimAcilisi !== sonAcilis.current && pencereRef.current?.open) return;
     setMesaj(`${ad} izlemeye alındı.`);
     kapat();
-  }
-
-  /** Kayıt sürerken Esc pencereyi kapatmaz (review 1 F-1). */
-  function iptalEdilince(e: React.SyntheticEvent<HTMLDialogElement>) {
-    if (kaydediliyor) e.preventDefault();
   }
 
   return (
@@ -113,26 +81,12 @@ export function EklemePenceresi() {
           <path d="M12 5v14M5 12h14" />
         </svg>
       </button>
-      <dialog
-        ref={pencereRef}
-        aria-labelledby="ekle-baslik"
-        onClose={kapandi}
-        onCancel={iptalEdilince}
-        onKeyDown={tabDongusu}
-        className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded border border-zinc-300 bg-white p-4 text-zinc-900 backdrop:bg-black/50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
-      >
-        {acik && (
-          <>
-            <div className="mb-4 flex items-center justify-between gap-2">
-              <h2 id="ekle-baslik" className="text-lg font-semibold">Uygulama ekle</h2>
-              <button type="button" onClick={kapat} disabled={kaydediliyor} aria-label="Kapat" className="h-10 w-10 shrink-0 rounded text-xl hover:bg-zinc-100 disabled:opacity-60 dark:hover:bg-zinc-800">
-                <span aria-hidden="true">×</span>
-              </button>
-            </div>
-            <EklemeFormu acilisNo={acilisNo} onKaydedildi={kaydedildi} onVazgec={kapat} onKaydediliyor={setKaydediliyor} />
-          </>
-        )}
-      </dialog>
+      {/* Pencerenin içeriği yalnızca açıkken çizilir: kapalıyken ekranda (gizli de olsa) form ya da alan yoktur (CB-2) ve
+          her açılış boş bir formla başlar (CB-3). Açılınca odak ServiceName'e gider. */}
+      <ModalPencere pencereRef={pencereRef} acik={acik} baslikId="ekle-baslik" ilkOdak="#ekle-serviceName" kilitli={kaydediliyor} onKapandi={kapandi}>
+        <PencereBasligi id="ekle-baslik" baslik="Uygulama ekle" onKapat={kapat} kapatKilitli={kaydediliyor} />
+        <EklemeFormu acilisNo={acilisNo} onKaydedildi={kaydedildi} onVazgec={kapat} onKaydediliyor={setKaydediliyor} />
+      </ModalPencere>
     </div>
   );
 }

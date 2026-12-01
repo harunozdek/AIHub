@@ -219,6 +219,39 @@ export function removeMonitoredApp(id: string, returnTo: string) {
   return request<null>("DELETE", `/api/monitored-apps/${encodeURIComponent(id)}`, returnTo);
 }
 
+// --- Spec 0017: log kaynakları ve API anahtarları ------------------------------------------------------
+
+/** Liste satırı (Spec 0017, R-6). Anahtar alanı yoktur: ham anahtar yalnızca üretim yanıtında bir kez gelir (R-2). */
+export type LogSource = {
+  id: string;
+  serviceName: string;
+  hasActiveKey: boolean;
+  createdAt: string;
+  createdBy: string | null;
+  keyAction: "Generated" | "Revoked";
+  keyActionAt: string;
+  keyActionBy: string | null;
+};
+
+/** Ekleme ve yenileme yanıtı: ham anahtar burada, bir kez (R-2). Kalıcı bir yere yazılmaz (plan 0017 risk 4). */
+export type IssuedLogSourceKey = { id: string; serviceName: string; apiKey: string };
+
+export function listLogSources(returnTo: string) {
+  return get<LogSource[]>("/api/log-sources", returnTo);
+}
+
+export function addLogSource(serviceName: string, returnTo: string) {
+  return request<IssuedLogSourceKey>("POST", "/api/log-sources", returnTo, { serviceName });
+}
+
+export function regenerateLogSourceKey(id: string, returnTo: string) {
+  return request<IssuedLogSourceKey>("POST", `/api/log-sources/${encodeURIComponent(id)}/key`, returnTo);
+}
+
+export function revokeLogSourceKey(id: string, returnTo: string) {
+  return request<null>("DELETE", `/api/log-sources/${encodeURIComponent(id)}/key`, returnTo);
+}
+
 // --- Spec 0006: dashboard ---------------------------------------------------------------------------
 
 export type DashboardSummary = {

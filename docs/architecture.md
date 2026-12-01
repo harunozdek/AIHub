@@ -37,6 +37,12 @@ Teslim iki parçadır, tek depoda: **.NET 10 backend** (`src/`) ve **Next.js yö
   yazma gecikmesi log gönderen mikroservise yansımaz.
 - `web/` → `Api`: yalnızca dışa açık HTTP sözleşmesi üzerinden; panelin veritabanına doğrudan
   erişimi yoktur.
+- **Log kaynakları (Spec 0017):** `/api/log-sources` panel oturumu ister ve önbelleğe alınmaz: `GET /` liste,
+  `POST /` ekleme (201, ham anahtar bir kez), `POST /{id}/key` yenileme (200, ham anahtar bir kez),
+  `DELETE /{id}/key` iptal (204). Kaynaklar `log_sources` tablosundadır; anahtarlar `service_api_keys`'te kalır ve
+  log kabulü (`ApiKeyStore`) değişmez. Aktif/İptal durumu ayrı tutulmaz, iptal edilmemiş anahtar olup olmadığından
+  hesaplanır. Yenile/iptal `log_sources` satırını `FOR UPDATE` ile kilitler; o ServiceName'in aktif anahtarları aynı
+  işlemde iptal edilir, böylece eşzamanlı yenilemelerden sonra tek aktif anahtar kalır.
 - **Panel okuma yüzeyi (Spec 0002):** `GET /api/panel/logs`, `/api/panel/logs/{id}` ve
   `/api/panel/services` salt okunurdur. Okuma tarafı yazma deposundan ayrı bir arayüzle
   (`ILogEntryReader`) çalışır. Testlerin kanıtladığı: panel yüzeyindeki her uç yalnızca GET kabul

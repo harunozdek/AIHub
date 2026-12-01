@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import { sealData } from "iron-session";
 import { Pool } from "pg";
@@ -336,4 +336,48 @@ export function dilimAraliklari(dilimler: DagilimDilimi[]): number[] {
     const sonraki = i + 1 < dilimler.length ? dilimler[i + 1].baslangic : dilimler[0].baslangic + HALKA_CEVRESI;
     return sonraki - (d.baslangic + d.uzunluk);
   });
+}
+
+// --- Spec 0017: log kaynakları ve API anahtarları ---------------------------------------------------------------------
+
+/**
+ * Testler log kaynaklarını paylaşmaz. Elle eklenen (kaynaksız) anahtarlar da silinir; e2e'de başka anahtar kullanan test
+ * yoktur. Kayıtlar kendi benzersiz ServiceName'leriyle kalır, silinmez.
+ */
+export async function kaynaklariTemizle(): Promise<void> {
+  await sql("DELETE FROM log_sources");
+  await sql("DELETE FROM service_api_keys");
+}
+
+/** Anahtarla log gönderir (Spec 0001; `X-Api-Key`); yanıt kodunu döndürür. Gövdedeki serviceName okunmaz (0001 R-2). */
+export async function anahtarlaGonder(anahtar: string, message: string, govdeServisi?: string): Promise<number> {
+  const yanit = await fetch(new URL("/api/logs", process.env.E2E_API_URL), {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Api-Key": anahtar },
+    body: JSON.stringify({ level: "Info", message, ...(govdeServisi ? { serviceName: govdeServisi } : {}) }),
+  });
+  await yanit.body?.cancel();
+  return yanit.status;
+}
+
+/** Mesajı taşıyan kaydın saklandığı ServiceName (kuyruktan sonra yazılır; yoksa boş). */
+export async function kaydinServisi(message: string): Promise<string> {
+  return sql(`SELECT service_name FROM log_entries WHERE message = ${literal(message)}`);
+}
+
+/** Bu spec'ten önce elle eklenmiş anahtar gibi: tabloya hash'iyle yazılır (Spec 0017, R-5). Ham anahtarı döndürür. */
+export async function elleAnahtarEkle(servis: string): Promise<string> {
+  const ham = `aih_${randomBytes(24).toString("hex")}`;
+  const hash = createHash("sha256").update(ham, "utf8").digest("hex");
+  await sql(`INSERT INTO service_api_keys (id, service_name, key_hash, created_at) VALUES (gen_random_uuid(), ${literal(servis)}, decode('${hash}', 'hex'), now())`);
+  return ham;
+}
+
+/** Aktarılmış kaynak gibi: ekleyen ve anahtar işlemini yapan "Sistem" (boş kimlik; Spec 0017, R-5). */
+export async function aktarilmisKaynakEkle(servis: string): Promise<void> {
+  const sistem = "00000000-0000-0000-0000-000000000000";
+  await sql(
+    `INSERT INTO log_sources (id, service_name, created_at, created_by, key_action, key_action_at, key_action_by)
+     VALUES (gen_random_uuid(), ${literal(servis)}, now() - interval '1 day', '${sistem}', 'Generated', now() - interval '1 day', '${sistem}')`,
+  );
 }

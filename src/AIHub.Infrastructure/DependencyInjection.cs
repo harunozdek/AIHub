@@ -32,6 +32,8 @@ public static class DependencyInjection
         services.AddScoped<ILogEntryReader, LogEntryReader>();
         services.AddSingleton<IClock, SystemClock>();
         services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<ILogSourceRepository, LogSourceRepository>();
+        services.AddSingleton<IApiKeyFactory, ApiKeyFactory>();
         services.AddScoped<IMonitoredAppRepository, MonitoredAppRepository>();
         services.Configure<PasswordHashOptions>(configuration.GetSection(PasswordHashOptions.SectionName));
         services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();

@@ -42,8 +42,9 @@ namespace AIHub.Infrastructure.Persistence.Migrations
             // Spec 0017, R-5 (E-1): bu spec'ten önce elle oluşturulmuş anahtarların ServiceName'leri bir kez log kaynağı
             // olur. Ekleyen ve son işlemi yapan "Sistem"dir (SystemActor.Id = boş GUID). Aktif anahtarı varsa son işlem
             // en yeni anahtarın üretimi, yoksa en son iptaldir. Kimlik GUID v7 biçimindedir (zaman + rastgele;
-            // docs/conventions.md). 200 karakteri aşan adlar kaynak kuralına uymadığı için aktarılmaz; anahtarları
-            // çalışmaya devam eder.
+            // docs/conventions.md). 200 karakteri aşan adlar ve AIHub'ın kendi adları (`AIHub.Api`, `AIHub.Panel`; E-2)
+            // kaynak kuralına uymadığı için aktarılmaz; anahtarları çalışmaya devam eder. Adlar kırpılmadan aktarılır: başında
+            // ya da sonunda boşluk olan eski bir ad olduğu gibi kaynak olur (kabul edildi, 0017 review 1 F-3).
             migrationBuilder.Sql("""
                 INSERT INTO log_sources (id, service_name, created_at, created_by, key_action, key_action_at, key_action_by)
                 SELECT
@@ -63,7 +64,7 @@ namespace AIHub.Infrastructure.Persistence.Migrations
                            max(revoked_at) AS son_iptal,
                            bool_or(revoked_at IS NULL) AS aktif
                     FROM service_api_keys
-                    WHERE char_length(service_name) <= 200
+                    WHERE char_length(service_name) <= 200 AND service_name NOT IN ('AIHub.Api', 'AIHub.Panel')
                     GROUP BY service_name
                 ) g;
                 """);

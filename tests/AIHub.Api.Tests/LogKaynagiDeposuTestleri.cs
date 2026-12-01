@@ -94,8 +94,12 @@ public sealed class LogKaynagiDeposuTestleri(ContainerFixture containers) : IAsy
         await AnahtarEkleAsync("hepsi-iptal", Simdi.AddDays(-8), iptal: Simdi.AddDays(-2));
         await AnahtarEkleAsync("hepsi-iptal", Simdi.AddDays(-7), iptal: Simdi.AddDays(-1));
         await AnahtarEkleAsync(new string('u', 201), Simdi.AddDays(-5));
+        // AIHub'ın kendi adları kaynak olamaz (E-2): aktarılmaz, anahtarları çalışmaya devam eder (0017 review 1 F-3).
+        var apiAnahtari = await AnahtarEkleAsync("AIHub.Api", Simdi.AddDays(-4));
+        await AnahtarEkleAsync("AIHub.Panel", Simdi.AddDays(-4));
 
         await MigrateAsync();
+        Assert.Equal(HttpStatusCode.Accepted, await GonderAsync(apiAnahtari));
 
         var liste = await DepoIleAsync(d => d.ListAsync(Ct));
         Assert.Equal(["hepsi-iptal", "iki-aktif"], liste.Select(k => k.Source.ServiceName).Order(StringComparer.Ordinal));
@@ -152,6 +156,27 @@ public sealed class LogKaynagiDeposuTestleri(ContainerFixture containers) : IAsy
         Assert.Equal(HttpStatusCode.Unauthorized, await GonderAsync(ikinci));
         Assert.Equal(HttpStatusCode.Accepted, await GonderAsync(yeni.Raw));
         Assert.Equal(1, await AktifAnahtarSayisiAsync("eski-yenile"));
+    }
+
+    /// <summary>
+    /// 0017 review 1 F-1: aktarımdan sonra elle eklenmiş (kaynağı olmayan) aktif anahtar, aynı ad ekrandan kaynak olarak
+    /// eklenince iptal olur; ad tek aktif anahtarla kalır (R-4). Davranış docs/security.md ve web/README.md'de yazılıdır.
+    /// </summary>
+    [Fact]
+    public async Task Kaynagi_olmayan_aktif_anahtar_ayni_ad_eklenince_iptal_olur_ve_tek_anahtar_kalir()
+    {
+        await MigrateAsync();
+        var yetim = await AnahtarEkleAsync("yetim-anahtar", Simdi.AddDays(-1));
+        Assert.Equal(HttpStatusCode.Accepted, await GonderAsync(yetim));
+        Assert.Empty(await DepoIleAsync(d => d.ListAsync(Ct)));
+        var yeni = _factory.Services.GetRequiredService<IApiKeyFactory>().Create();
+        var kaynak = LogSource.Create(Guid.CreateVersion7(), "yetim-anahtar", Simdi, Guid.CreateVersion7()).Value;
+
+        Assert.Equal(AddLogSourceOutcome.Added, await DepoIleAsync(d => d.AddWithKeyAsync(kaynak, yeni.Hash, Ct)));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, await GonderAsync(yetim));
+        Assert.Equal(HttpStatusCode.Accepted, await GonderAsync(yeni.Raw));
+        Assert.Equal(1, await AktifAnahtarSayisiAsync("yetim-anahtar"));
     }
 
     [Fact]

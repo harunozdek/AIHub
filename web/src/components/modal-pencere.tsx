@@ -34,6 +34,15 @@ export function ModalPencere({
     pencere.querySelector<HTMLElement>(ilkOdak)?.focus();
   }, [acik, ilkOdak, pencereRef]);
 
+  /**
+   * `close` olayı tarayıcıda kuyruktan, kapanıştan sonra gelir. Pencere bu arada yeniden açıldıysa (ör. Esc'den hemen
+   * sonra klavyeyle yeniden açma) eski kapanışın olayı yeni açılışın içeriğini silmemelidir: açıkken gelen olay yok sayılır.
+   */
+  function kapandi(e: React.SyntheticEvent<HTMLDialogElement>) {
+    if (e.currentTarget.open) return;
+    onKapandi();
+  }
+
   /** Kayıt sürerken Esc pencereyi kapatmaz (0016 review 1 F-1). */
   function iptalEdilince(e: React.SyntheticEvent<HTMLDialogElement>) {
     if (kilitli) e.preventDefault();
@@ -43,7 +52,7 @@ export function ModalPencere({
     <dialog
       ref={pencereRef}
       aria-labelledby={baslikId}
-      onClose={onKapandi}
+      onClose={kapandi}
       onCancel={iptalEdilince}
       onKeyDown={tabDongusu}
       className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded border border-zinc-300 bg-white p-4 text-zinc-900 backdrop:bg-black/50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"

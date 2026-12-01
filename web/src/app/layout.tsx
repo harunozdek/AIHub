@@ -31,6 +31,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
                   <Link href="/logs" className="hover:underline">Loglar</Link>
                   <Link href="/kullanicilar" className="hover:underline">Kullanıcılar</Link>
                   <Link href="/izlenen-uygulamalar" className="hover:underline">İzlenen uygulamalar</Link>
+                  <Link href="/log-kaynaklari" className="hover:underline">Log kaynakları</Link>
                 </nav>
               )}
             </div>

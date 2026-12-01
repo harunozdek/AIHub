@@ -17,5 +17,7 @@ internal sealed class ServiceApiKeyConfiguration : IEntityTypeConfiguration<Serv
         builder.Property(k => k.RevokedAt).HasColumnName("revoked_at");
 
         builder.HasIndex(k => k.KeyHash).IsUnique().HasDatabaseName("ux_service_api_keys_key_hash");
+        // Yenile/iptal ve "Aktif" durumu bir ServiceName'in anahtarlarını arar (Spec 0017).
+        builder.HasIndex(k => k.ServiceName).HasDatabaseName("ix_service_api_keys_service_name");
     }
 }

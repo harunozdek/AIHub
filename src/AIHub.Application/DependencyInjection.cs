@@ -1,6 +1,7 @@
 using AIHub.Application.Dashboard;
 using AIHub.Application.Ingestion;
 using AIHub.Application.Logs;
+using AIHub.Application.LogSources;
 using AIHub.Application.Monitoring;
 using AIHub.Application.Users;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,6 +29,10 @@ public static class DependencyInjection
         services.AddScoped<RemoveMonitoredAppHandler>();
         services.AddScoped<ListMonitoredAppsHandler>();
         services.AddScoped<RunHealthChecksHandler>();
+        services.AddScoped<AddLogSourceHandler>();
+        services.AddScoped<ListLogSourcesHandler>();
+        services.AddScoped<RegenerateLogSourceKeyHandler>();
+        services.AddScoped<RevokeLogSourceKeyHandler>();
         return services;
     }
 }

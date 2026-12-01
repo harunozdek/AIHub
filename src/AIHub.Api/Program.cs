@@ -3,6 +3,7 @@ using AIHub.Api;
 using AIHub.Api.Auth;
 using AIHub.Api.Errors;
 using AIHub.Api.Ingestion;
+using AIHub.Api.LogSources;
 using AIHub.Api.Monitoring;
 using AIHub.Api.Panel;
 using AIHub.Application;
@@ -137,5 +138,6 @@ app.MapLogsEndpoints();
 app.MapPanelEndpoints();
 app.MapAuthEndpoints();
 app.MapMonitoringEndpoints();
+app.MapLogSourceEndpoints();
 
 app.Run();

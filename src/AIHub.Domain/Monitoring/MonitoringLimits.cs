@@ -23,5 +23,5 @@ public static class MonitoringLimits
     public const int HealthUrlMaxLength = 2048;
 
     /// <summary>Yalnızca girdinin büyüklüğünü sınırlar; ServiceName'in biçim kuralı yoktur (plan 0005, risk 3).</summary>
-    public const int ServiceNameMaxLength = 200;
+    public const int ServiceNameMaxLength = Logs.ServiceNamePolicy.MaxLength;
 }

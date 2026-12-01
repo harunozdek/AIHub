@@ -518,6 +518,22 @@ test("G-2 süresi dolmuş oturumda pencereden kayıt giriş ekranına süre bilg
   expect(await sql(`SELECT count(*) FROM monitored_apps WHERE service_name = '${ad}'`)).toBe("0");
 });
 
+// G-2 (review 1, bulgu 2): gerçekte en olası yol: yoklama çerezi action'dan önce silmiştir. "Kaydet" yine giriş
+// ekranına götürür; hata ekranı çıkmaz, uygulama eklenmez. (Süre bilgisinin bu yolda kaybolması ayrı iştir: G-2b.)
+test("G-2 çerezi silinmiş oturumda pencereden kayıt giriş ekranına götürür, uygulama eklenmez", async ({ page, context }) => {
+  const ad = yeniServisAdi();
+  await girisYap(page, EKRAN);
+  await ac(page);
+  await context.clearCookies();
+
+  await kaydetIle(page, ad, saglikAdresi(`/${ad}`));
+
+  await expect(page).toHaveURL((url) => url.pathname === "/giris" && url.searchParams.get("returnTo") === EKRAN);
+  await expect(page.getByLabel("Kullanıcı adı")).toBeVisible();
+  await expect(page.getByText("İzlenen uygulamalar şu anda okunamıyor.")).toHaveCount(0);
+  expect(await sql(`SELECT count(*) FROM monitored_apps WHERE service_name = '${ad}'`)).toBe("0");
+});
+
 // Spec 0016, CB-5: + düğmesi ana içerikte ilk odak durağı; ekleme yalnızca klavyeyle; odak pencerede kalır; hata ve
 // başarı duyurulur; başarıda odak + düğmesine; axe pencere açık ve kapalı, açık ve koyu temada temiz; 320 px.
 test("0016 CB-5 yalnızca klavye; odak; duyurular; axe açık/kapalı pencere, açık/koyu tema; 320 px", async ({ page }) => {

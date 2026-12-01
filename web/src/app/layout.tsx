@@ -31,8 +31,6 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
                   <Link href="/logs" className="hover:underline">Loglar</Link>
                   <Link href="/kullanicilar" className="hover:underline">Kullanıcılar</Link>
                   <Link href="/izlenen-uygulamalar" className="hover:underline">İzlenen uygulamalar</Link>
-                  {/* Spec 0015, CB-1: panelde tek ekleme yolu "Uygulama ekle" ekranıdır. */}
-                  <Link href="/uygulama-ekle" className="hover:underline">Uygulama ekle</Link>
                 </nav>
               )}
             </div>

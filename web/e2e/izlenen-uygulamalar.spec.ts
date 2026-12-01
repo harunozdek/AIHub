@@ -776,12 +776,13 @@ test("0013 CB-4 hiç uygulama yokken grafik yok; 320 px'te grafik bölümlerin �
 });
 
 /**
- * Spec 0014, CB-1: ekranda ekleme yolu yok (form, alanlar, düğme, bağlantı). Bağlantı ekranın içeriğinde aranır: her
- * ekranda görünen üst menüdeki "Uygulama ekle" bağlantısı bu kapsamın dışındadır (Spec 0015, Supersedes; E-1).
+ * Spec 0014, CB-1: ekranda pencere dışında ekleme yolu yok (form, alanlar, bağlantı). Spec 0016 (Supersedes 0014 CB-1):
+ * tek ekleme yolu başlık satırındaki "Uygulama ekle" (+) düğmesidir; pencere kapalıyken form ve alan yoktur.
  */
-async function eklemeYoluYok(page: Page) {
+async function pencereDisindaEklemeYoluYok(page: Page) {
   await expect(page.getByRole("form", { name: "Uygulama ekle" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /Uygulama ekle/ })).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Uygulama ekle/ })).toHaveCount(1);
   await expect(page.getByRole("main").getByRole("link", { name: /Uygulama ekle/ })).toHaveCount(0);
   await expect(page.getByLabel("ServiceName")).toHaveCount(0);
   await expect(page.getByRole("main").getByRole("textbox")).toHaveCount(0);
@@ -828,17 +829,17 @@ test("0014 CB-1 CB-2 ekleme formu yok; başlığın altında Durum dağılımı,
   await durumuBekle(page, up, "Ayakta");
   await durumuBekle(page, down, "Down");
 
-  await eklemeYoluYok(page);
+  await pencereDisindaEklemeYoluYok(page);
   await yerlesimDogru(page);
 
   await page.setViewportSize({ width: 320, height: 800 });
   await expect(izlemeBolumu(page, "Ayakta").getByRole("table")).toHaveCount(0);
-  await eklemeYoluYok(page);
+  await pencereDisindaEklemeYoluYok(page);
   await yerlesimDogru(page);
   await page.setViewportSize({ width: 1280, height: 720 });
 
   await page.route("**/durum/uygulamalar", (route) => route.fulfill({ status: 503, body: "{}" }));
   await expect(page.getByText("Durum güncellenemedi; son bilinen durum gösteriliyor.")).toBeVisible({ timeout: 15_000 });
-  await eklemeYoluYok(page);
+  await pencereDisindaEklemeYoluYok(page);
   await page.unroute("**/durum/uygulamalar");
 });

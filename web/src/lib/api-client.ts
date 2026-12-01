@@ -206,7 +206,7 @@ export function listMonitoredApps(returnTo: string) {
   return get<MonitoredApp[]>("/api/monitored-apps", returnTo);
 }
 
-/** Uygulama ekleme (Spec 0005, AC-2, AC-3, AC-11); panelde yalnızca "Uygulama ekle" ekranı çağırır (Spec 0015). */
+/** Uygulama ekleme (Spec 0005, AC-2, AC-3, AC-11); panelde yalnızca "İzlenen uygulamalar" ekranındaki ekleme penceresi çağırır (Spec 0016). */
 export function addMonitoredApp(input: { serviceName: string; healthUrl: string }, returnTo: string) {
   return request<{ id: string }>("POST", "/api/monitored-apps", returnTo, input);
 }

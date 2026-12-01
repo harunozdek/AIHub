@@ -37,8 +37,8 @@ function useGenisEkran() {
  * görünen sırayla aynıdır (plan 0012, risk 4). Dar ekranda Ayakta uygulamaları da kart olur (Review 1 F-4).
  *
  * İlk veri sunucudan gelir (ilk açılış, yükleniyor ve hata 0005'teki gibi). Sonra liste 10 sn'de bir ve sekme yeniden
- * görünür olunca `/durum/uygulamalar`'dan okunur (CB-6; plan 0012, risk 7). Düzenleme ve çıkarmadan sonra (ekranda ekleme
- * yoktur, Spec 0014)
+ * görünür olunca `/durum/uygulamalar`'dan okunur (CB-6; plan 0012, risk 7). Düzenleme, çıkarma ve eklemeden sonra (ekleme
+ * başlık satırındaki penceredir, Spec 0016)
  * sunucunun yeni verisi hemen alınır; ondan önce başlamış bir yoklamanın sonucu atılır (E-5).
  *
  * Satırdaki iş (açık form, taslak değer, hata, odak ve imleç) satırın dışında, uygulama kimliğine bağlı tutulur: uygulama bölüm

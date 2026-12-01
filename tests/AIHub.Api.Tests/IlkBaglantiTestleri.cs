@@ -1,5 +1,12 @@
+using System.Diagnostics;
+using System.Net;
 using System.Security.Cryptography;
 using AIHub.Api.Tests.Altyapi;
+using AIHub.Application.Abstractions;
+using AIHub.Application.Ingestion;
+using AIHub.Application.LogSources;
+using AIHub.Domain.Logs;
+using AIHub.Domain.LogSources;
 using AIHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -8,37 +15,57 @@ using Npgsql;
 
 namespace AIHub.Api.Tests;
 
-// Spec 0018: ilk bağlantı kaydı ve son log alınma. Her test kendi boş veritabanında çalışır; böylece AIHub.Api'nin
-// bağlantı kayıtları ve kaynak satırları başka testlerle karışmaz. Aktarım testi migration'ı bir önceki sürüme kadar
-// uygular (plan 0018 risk 2).
+// Spec 0018: ilk bağlantı kaydı ve son log alınma.
+// - Her test kendi boş veritabanında ve kendi Redis stream'inde çalışır: AIHub.Api'nin bağlantı kayıtları başka
+//   testlerle karışmaz ve başka bir testin tüketicisi bu testin kayıtlarını almaz.
+// - Boşaltma elle yapılır (KeyUsage:Enabled=false): sonuçlar zamanlayıcıya bağlı değildir. Arka plan servisi aynı
+//   işleyiciyi çağırır.
+// - Aktarım testi migration'ı bir önceki sürüme kadar uygular (plan 0018 risk 2).
 [Trait("Category", "Integration")]
 [Collection(IngestionCollection.Name)]
 public sealed class IlkBaglantiTestleri(ContainerFixture containers) : IAsyncLifetime
 {
     private const string OncekiMigration = "20261130122425_LogKaynaklari";
     private static readonly DateTimeOffset Simdi = new(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
-    private AIHubFactory _factory = null!;
+    private AIHubFactory? _factory;
     private string _baglanti = null!;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    public async ValueTask InitializeAsync()
+    private AIHubFactory Fabrika => _factory!;
+
+    public async ValueTask InitializeAsync() => _baglanti = await TestVerisi.BosVeritabaniAsync(containers, Ct);
+
+    public async ValueTask DisposeAsync()
     {
-        _baglanti = await TestVerisi.BosVeritabaniAsync(containers, Ct);
+        if (_factory is not null)
+        {
+            await _factory.DisposeAsync();
+        }
+    }
+
+    /// <summary>Uygulamayı bu testin veritabanı ve stream'iyle başlatır.</summary>
+    private void Baslat(bool migrate)
+    {
+        var ek = Guid.NewGuid().ToString("N")[..8];
         _factory = new AIHubFactory(containers)
         {
-            ConsumerEnabled = false,
-            MigrateOnStartup = false,
+            ConsumerEnabled = migrate,
+            MigrateOnStartup = migrate,
             PostgresConnectionOverride = _baglanti,
+            Settings = new Dictionary<string, string?>
+            {
+                ["Ingestion:StreamKey"] = $"aihub:logs:ilk-baglanti:{ek}",
+                ["Ingestion:DeadLetterStreamKey"] = $"aihub:logs:ilk-baglanti:{ek}:dead",
+                ["KeyUsage:Enabled"] = "false",
+            },
         };
         _ = _factory.Services;
     }
 
-    public ValueTask DisposeAsync() => _factory.DisposeAsync();
-
     private async Task MigrateAsync(string? hedef = null)
     {
-        await using var scope = _factory.Services.CreateAsyncScope();
+        await using var scope = Fabrika.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AIHubDbContext>();
         await db.GetService<IMigrator>().MigrateAsync(hedef, Ct);
     }
@@ -58,14 +85,19 @@ public sealed class IlkBaglantiTestleri(ContainerFixture containers) : IAsyncLif
 
     private async Task KomutAsync(string sql, params object[] degerler) => await TekDegerAsync<object>(sql, degerler);
 
-    private async Task AnahtarEkleAsync(string servisAdi, DateTimeOffset? iptal = null) =>
+    /// <summary>Anahtarı hash'iyle ekler, ham anahtarı döndürür.</summary>
+    private async Task<string> AnahtarEkleAsync(string servisAdi, DateTimeOffset? iptal = null)
+    {
+        var ham = "aih_" + Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
         await KomutAsync(
             "INSERT INTO service_api_keys (id, service_name, key_hash, created_at, revoked_at) VALUES ($1, $2, $3, $4, $5)",
             Guid.CreateVersion7(),
             servisAdi,
-            RandomNumberGenerator.GetBytes(32),
+            ApiKeyHasher.Hash(ham),
             Simdi.AddDays(-30),
             iptal is { } i ? i : DBNull.Value);
+        return ham;
+    }
 
     private async Task LogEkleAsync(string servisAdi, DateTimeOffset alinma) =>
         await KomutAsync(
@@ -83,13 +115,58 @@ public sealed class IlkBaglantiTestleri(ContainerFixture containers) : IAsyncLif
             Simdi.AddDays(-30),
             Guid.Empty);
 
+    private async Task<HttpStatusCode> GonderAsync(string anahtar, string mesaj)
+    {
+        using var client = Fabrika.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Api-Key", anahtar);
+        using var yanit = await client.GonderAsync(new { level = "Info", message = mesaj });
+        return yanit.StatusCode;
+    }
+
+    private async Task<bool> BosaltAsync()
+    {
+        await using var scope = Fabrika.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<FlushKeyUsageHandler>().HandleAsync(Ct);
+    }
+
     /// <summary>
-    /// Plan 0018 risk 2: bu spec'ten önce log göndermiş anahtarlar "kullanılmış" sayılır, geriye dönük bağlantı kaydı
-    /// üretmez. Kaynağın son log alınması o adın en yeni kaydıdır. Logu olmayan ad ve iptal edilmiş anahtar boş kalır.
+    /// Bu ana kadar kuyruğa yazılanların hepsi depoya ulaşır. Kuyruğa bir işaret kaydı yazılır ve depoda görünmesi
+    /// beklenir; tüketici kayıtları sırayla işler. Kaydın yazılmadığını söyleyen testler bu yüzden boşa geçemez.
+    /// </summary>
+    private async Task KuyrukIslenenekadarBekleAsync()
+    {
+        var isaret = "isaret-" + Guid.NewGuid().ToString("N")[..12];
+        await using (var scope = Fabrika.Services.CreateAsyncScope())
+        {
+            var sonuc = await scope.ServiceProvider.GetRequiredService<IngestLogHandler>()
+                .HandleAsync(new IngestLogCommand(isaret, LogLevel.Info, "isaret", null, null, null, null), Ct);
+            Assert.True(sonuc.IsSuccess);
+        }
+
+        Assert.True(
+            await TestVerisi.BekleAsync(
+                async () => await TekDegerAsync<long>("SELECT count(*) FROM log_entries WHERE service_name = $1", isaret) == 1,
+                TimeSpan.FromSeconds(15)),
+            "işaret kaydı depoya ulaşmadı");
+    }
+
+    private async Task<long> BaglantiKaydiSayisiAsync(string servisAdi) =>
+        await TekDegerAsync<long>(
+            "SELECT count(*) FROM log_entries WHERE service_name = 'AIHub.Api' AND level = 'Info' AND message = $1",
+            ConnectionMessage.For(servisAdi));
+
+    private static string YeniAd() => "kaynak-" + Guid.NewGuid().ToString("N")[..10];
+
+    // --- Aktarım (plan 0018 risk 2) ------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Bu spec'ten önce log göndermiş anahtarlar "kullanılmış" sayılır ve geriye dönük bağlantı kaydı üretmez. Kaynağın
+    /// son log alınması o adın en yeni kaydıdır. Logu olmayan ad ve iptal edilmiş anahtar boş kalır.
     /// </summary>
     [Fact]
     public async Task Aktarim_logu_olan_aktif_anahtari_kullanilmis_sayar_ve_son_alinmayi_doldurur()
     {
+        Baslat(migrate: false);
         await MigrateAsync(OncekiMigration);
         await KaynakEkleAsync("loglu");
         await AnahtarEkleAsync("loglu");
@@ -121,6 +198,7 @@ public sealed class IlkBaglantiTestleri(ContainerFixture containers) : IAsyncLif
     [Fact]
     public async Task Migration_geri_alinabilir()
     {
+        Baslat(migrate: false);
         await MigrateAsync();
         await MigrateAsync(OncekiMigration);
 
@@ -128,5 +206,219 @@ public sealed class IlkBaglantiTestleri(ContainerFixture containers) : IAsyncLif
             0L,
             await TekDegerAsync<long>(
                 "SELECT count(*) FROM information_schema.columns WHERE column_name IN ('first_used_at', 'last_log_received_at')"));
+    }
+
+    /// <summary>Aktarımla "kullanılmış" sayılan anahtar, güncellemeden sonraki ilk gönderiminde bağlantı kaydı yazmaz (R-1).</summary>
+    [Fact]
+    public async Task Aktarimda_kullanilmis_sayilan_anahtar_yeniden_baglandi_yazmaz()
+    {
+        Baslat(migrate: false);
+        var ad = YeniAd();
+        await MigrateAsync(OncekiMigration);
+        await KaynakEkleAsync(ad);
+        var anahtar = await AnahtarEkleAsync(ad);
+        await LogEkleAsync(ad, Simdi.AddDays(-3));
+        await MigrateAsync();
+        await _factory!.DisposeAsync();
+        Baslat(migrate: true);
+
+        Assert.Equal(HttpStatusCode.Accepted, await GonderAsync(anahtar, "guncellemeden sonra"));
+        Assert.True(await BosaltAsync());
+        await KuyrukIslenenekadarBekleAsync();
+
+        Assert.Equal(0, await BaglantiKaydiSayisiAsync(ad));
+    }
+
+    // --- AC-1, AC-2, AC-3 ----------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task AC1_ilk_gonderimden_sonra_tek_baglanti_kaydi_ikinci_ve_ucuncu_gonderim_yeni_kayit_uretmez()
+    {
+        Baslat(migrate: true);
+        var ad = YeniAd();
+        await KaynakEkleAsync(ad);
+        var anahtar = await AnahtarEkleAsync(ad);
+
+        Assert.Equal(HttpStatusCode.Accepted, await GonderAsync(anahtar, "ilk"));
+        Assert.True(await BosaltAsync());
+        await KuyrukIslenenekadarBekleAsync();
+        Assert.Equal(1, await BaglantiKaydiSayisiAsync(ad));
+
+        foreach (var mesaj in new[] { "ikinci", "ucuncu" })
+        {
+            Assert.Equal(HttpStatusCode.Accepted, await GonderAsync(anahtar, mesaj));
+            Assert.True(await BosaltAsync());
+        }
+
+        await KuyrukIslenenekadarBekleAsync();
+        Assert.Equal(1, await BaglantiKaydiSayisiAsync(ad));
+
+        // Kayıtta anahtarın hiçbir parçası yoktur: anahtarın her 8 karakterlik dilimi aranır.
+        var kayit = await TekDegerAsync<string>("SELECT message || coalesce(metadata::text, '') FROM log_entries WHERE service_name = 'AIHub.Api'");
+        Assert.NotNull(kayit);
+        for (var i = 4; i + 8 <= anahtar.Length; i++)
+        {
+            Assert.DoesNotContain(anahtar.Substring(i, 8), kayit, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task AC2_ayni_anda_10_ilk_gonderimden_sonra_tek_baglanti_kaydi()
+    {
+        Baslat(migrate: true);
+        var ad = YeniAd();
+        await KaynakEkleAsync(ad);
+        var anahtar = await AnahtarEkleAsync(ad);
+
+        var kodlar = await Task.WhenAll(Enumerable.Range(0, 10).Select(i => GonderAsync(anahtar, $"esz-{i}")));
+        Assert.All(kodlar, k => Assert.Equal(HttpStatusCode.Accepted, k));
+        Assert.True(await BosaltAsync());
+        await KuyrukIslenenekadarBekleAsync();
+
+        Assert.Equal(1, await BaglantiKaydiSayisiAsync(ad));
+    }
+
+    /// <summary>
+    /// Birden çok Api örneği: aynı anahtarın kullanımı iki örnekte aynı anda boşaltılsa da bağlantı kaydı bir kez
+    /// yazılır. İlk kullanım işareti satır kilidiyle sıralanır.
+    /// </summary>
+    [Fact]
+    public async Task AC2_iki_bosaltici_ayni_anda_ayni_anahtari_isaretlese_de_kayit_bir_kez_yazilir()
+    {
+        Baslat(migrate: true);
+        var ad = YeniAd();
+        await KaynakEkleAsync(ad);
+        await AnahtarEkleAsync(ad);
+        var anahtarId = await TekDegerAsync<Guid>("SELECT id FROM service_api_keys WHERE service_name = $1", ad);
+        var kullanim = new KeyUsage(anahtarId, ad, Simdi, Simdi);
+        var yazilan = 0;
+
+        var sonuclar = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => Task.Run(
+            async () =>
+            {
+                await using var scope = Fabrika.Services.CreateAsyncScope();
+                return await scope.ServiceProvider.GetRequiredService<IKeyUsageStore>().RecordAsync(
+                    [kullanim],
+                    async (_, _) =>
+                    {
+                        Interlocked.Increment(ref yazilan);
+                        await Task.Delay(300, Ct);
+                        return true;
+                    },
+                    Ct);
+            },
+            Ct)));
+
+        Assert.All(sonuclar, Assert.True);
+        Assert.Equal(1, yazilan);
+    }
+
+    [Fact]
+    public async Task AC3_anahtar_yenilenince_yeni_anahtarla_ilk_gonderim_yeni_kayit_uretir()
+    {
+        Baslat(migrate: true);
+        var ad = YeniAd();
+        await KaynakEkleAsync(ad);
+        var eski = await AnahtarEkleAsync(ad);
+        Assert.Equal(HttpStatusCode.Accepted, await GonderAsync(eski, "eski"));
+        Assert.True(await BosaltAsync());
+
+        await KomutAsync("UPDATE service_api_keys SET revoked_at = now() WHERE service_name = $1", ad);
+        var yeni = await AnahtarEkleAsync(ad);
+        Assert.Equal(HttpStatusCode.Accepted, await GonderAsync(yeni, "yeni"));
+        Assert.True(await BosaltAsync());
+        await KuyrukIslenenekadarBekleAsync();
+
+        Assert.Equal(2, await BaglantiKaydiSayisiAsync(ad));
+    }
+
+    // --- AC-5 ----------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Kaynak tablosu kilitliyken gönderim yine hemen kabul edilir: kabul yanıtı kullanım yazımını beklemez. Kilit
+    /// kalkınca bekleyen kullanım yazılır.
+    /// </summary>
+    [Fact]
+    public async Task AC5_kaynak_tablosu_kilitliyken_gonderim_hemen_kabul_edilir_kilit_kalkinca_deger_yazilir()
+    {
+        Baslat(migrate: true);
+        var ad = YeniAd();
+        await KaynakEkleAsync(ad);
+        var anahtar = await AnahtarEkleAsync(ad);
+        // Boşaltmanın kilitte beklemesi için tamponda kullanım olmalı.
+        Assert.Equal(HttpStatusCode.Accepted, await GonderAsync(anahtar, "kilitten once"));
+
+        await using var kilitBaglantisi = new NpgsqlConnection(_baglanti);
+        await kilitBaglantisi.OpenAsync(Ct);
+        await using var kilit = await kilitBaglantisi.BeginTransactionAsync(Ct);
+        await using (var komut = new NpgsqlCommand("LOCK TABLE log_sources IN ACCESS EXCLUSIVE MODE", kilitBaglantisi, kilit))
+        {
+            await komut.ExecuteNonQueryAsync(Ct);
+        }
+
+        var bekleyenBosaltma = Task.Run(BosaltAsync, Ct);
+        await Task.Delay(300, Ct);
+        Assert.False(bekleyenBosaltma.IsCompleted, "boşaltma kilitte beklemeliydi");
+        var sure = Stopwatch.StartNew();
+        Assert.Equal(HttpStatusCode.Accepted, await GonderAsync(anahtar, "kilitliyken"));
+        Assert.True(sure.Elapsed < TimeSpan.FromSeconds(1), $"kabul {sure.Elapsed} sürdü");
+        Assert.False(bekleyenBosaltma.IsCompleted, "boşaltma kilitte beklemeliydi");
+
+        await kilit.RollbackAsync(Ct);
+        await bekleyenBosaltma;
+        Assert.True(await BosaltAsync());
+        Assert.NotEqual(
+            default,
+            await TekDegerAsync<DateTime>("SELECT last_log_received_at FROM log_sources WHERE service_name = $1", ad));
+    }
+
+    /// <summary>
+    /// Kaynak tablosu yazılamıyorken boşaltma başarısız olur, gönderim yine kabul edilir; tablo geri gelince değer yazılır
+    /// ve bağlantı kaydı ikinci kez yazılmaz.
+    /// </summary>
+    [Fact]
+    public async Task AC5_son_alinma_yazilamazken_gonderim_kabul_edilir_sonra_yazilir_kayit_tekrarlanmaz()
+    {
+        Baslat(migrate: true);
+        var ad = YeniAd();
+        await KaynakEkleAsync(ad);
+        var anahtar = await AnahtarEkleAsync(ad);
+
+        await KomutAsync("ALTER TABLE log_sources RENAME TO log_sources_ariza");
+        try
+        {
+            Assert.Equal(HttpStatusCode.Accepted, await GonderAsync(anahtar, "ariza sirasinda"));
+            Assert.False(await BosaltAsync());
+        }
+        finally
+        {
+            await KomutAsync("ALTER TABLE log_sources_ariza RENAME TO log_sources");
+        }
+
+        Assert.True(await BosaltAsync());
+        await KuyrukIslenenekadarBekleAsync();
+        Assert.Equal(1, await BaglantiKaydiSayisiAsync(ad));
+        Assert.NotEqual(
+            default,
+            await TekDegerAsync<DateTime>("SELECT last_log_received_at FROM log_sources WHERE service_name = $1", ad));
+    }
+
+    /// <summary>Bağlantı kaydı kuyruğa yazılamazsa ilk kullanım işaretlenmez; kayıt sonraki boşaltmada yazılır.</summary>
+    [Fact]
+    public async Task AC5_baglanti_kaydi_yazilamazsa_ilk_kullanim_isaretlenmez()
+    {
+        Baslat(migrate: true);
+        var ad = YeniAd();
+        await KaynakEkleAsync(ad);
+        await AnahtarEkleAsync(ad);
+        var anahtarId = await TekDegerAsync<Guid>("SELECT id FROM service_api_keys WHERE service_name = $1", ad);
+        await using var scope = Fabrika.Services.CreateAsyncScope();
+        var depo = scope.ServiceProvider.GetRequiredService<IKeyUsageStore>();
+
+        Assert.False(await depo.RecordAsync([new KeyUsage(anahtarId, ad, Simdi, Simdi)], (_, _) => Task.FromResult(false), Ct));
+        Assert.Equal(0L, await TekDegerAsync<long>("SELECT count(*) FROM service_api_keys WHERE id = $1 AND first_used_at IS NOT NULL", anahtarId));
+
+        Assert.True(await depo.RecordAsync([new KeyUsage(anahtarId, ad, Simdi, Simdi)], (_, _) => Task.FromResult(true), Ct));
+        Assert.Equal(1L, await TekDegerAsync<long>("SELECT count(*) FROM service_api_keys WHERE id = $1 AND first_used_at IS NOT NULL", anahtarId));
     }
 }

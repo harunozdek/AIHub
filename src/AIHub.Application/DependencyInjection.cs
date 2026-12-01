@@ -1,3 +1,4 @@
+using AIHub.Application.Abstractions;
 using AIHub.Application.Dashboard;
 using AIHub.Application.Ingestion;
 using AIHub.Application.Logs;
@@ -33,6 +34,10 @@ public static class DependencyInjection
         services.AddScoped<ListLogSourcesHandler>();
         services.AddScoped<RegenerateLogSourceKeyHandler>();
         services.AddScoped<RevokeLogSourceKeyHandler>();
+        // Spec 0018: kullanım tamponu süreç başına tektir; kabul yanıtı yalnızca buna yazar.
+        services.AddSingleton<KeyUsageBuffer>();
+        services.AddSingleton<IKeyUsageRecorder>(sp => sp.GetRequiredService<KeyUsageBuffer>());
+        services.AddScoped<FlushKeyUsageHandler>();
         return services;
     }
 }

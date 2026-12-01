@@ -53,6 +53,9 @@ public sealed class AIHubFactory(ContainerFixture containers) : WebApplicationFa
 
     public Action<IServiceCollection>? TestServices { get; init; }
 
+    /// <summary>Ek ayarlar; en son uygulanır (ör. Spec 0018: teste özel stream, elle boşaltma).</summary>
+    public IReadOnlyDictionary<string, string?> Settings { get; init; } = new Dictionary<string, string?>();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
@@ -72,6 +75,11 @@ public sealed class AIHubFactory(ContainerFixture containers) : WebApplicationFa
         }
 
         foreach (var (key, value) in AuthSettings)
+        {
+            builder.UseSetting(key, value);
+        }
+
+        foreach (var (key, value) in Settings)
         {
             builder.UseSetting(key, value);
         }

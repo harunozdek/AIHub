@@ -14,7 +14,7 @@ internal sealed class FakeClock(DateTimeOffset now) : IClock
 
 internal sealed class FakeLogQueue : ILogQueue
 {
-    public bool Unavailable { get; init; }
+    public bool Unavailable { get; set; }
 
     public List<LogEntry> Enqueued { get; } = [];
 

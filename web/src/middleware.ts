@@ -20,9 +20,27 @@ export async function middleware(request: NextRequest) {
   if (seal) {
     login.searchParams.set("neden", "sure");
   }
-  const response = NextResponse.redirect(login);
+  const response = isFetchAction(request) ? actionRedirect(login) : NextResponse.redirect(login);
   response.cookies.delete(SESSION_COOKIE);
   return response;
+}
+
+/**
+ * Sayfadan çağrılan server action (`next-action` başlıklı fetch POST). Böyle bir isteğe HTTP yönlendirmesi
+ * dönülemez: fetch 307'yi POST olarak izler, giriş ekranının yanıtını action sonucu olarak çözemez ve ekran hata
+ * sınırına düşer (bug G-2).
+ */
+function isFetchAction(request: NextRequest): boolean {
+  return request.method === "POST" && request.headers.has("next-action");
+}
+
+/**
+ * Server action yönlendirmesi, Next'in kendi action yönlendirmesiyle aynı biçimde: 200 ve `x-action-redirect`
+ * başlığı; istemci yönlendirmeyi kendisi yapar (next/dist/server/app-render/action-handler.js). Bu biçim Next'in iç
+ * sözleşmesidir; sürüm yükseltmesinde bozulursa G-2 e2e testi kırmızı olur.
+ */
+function actionRedirect(login: URL): NextResponse {
+  return new NextResponse(null, { status: 200, headers: { "x-action-redirect": `${login.pathname}${login.search};replace` } });
 }
 
 // Log içeriği taşıyan yanıtlar tarayıcı önbelleğine yazılmaz: çıkıştan sonra geri tuşu içerik göstermez.

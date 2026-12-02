@@ -1,6 +1,6 @@
 # Spec 0018 — Log kaynakları: ilk bağlantı kaydı ve son log alınma
 
-- Status: In progress
+- Status: Shipped
 - Mode: lite
 - Plan: `specs/plans/0018-plan.md`
 - Source: Spec 0017'nin split'i (E-8). İstek: "log geldiğinde bu keyle oturum açma logu yazacak"
@@ -50,32 +50,40 @@ bu iş yüzünden yavaşlamaz ya da reddedilmez.
 - Rate limiting kapsam dışı.
 
 ## Acceptance criteria
-- [ ] AC-1 — Bir anahtarla ilk kabul edilen gönderimden sonra Loglar ekranında `AIHub.Api`
+- [x] AC-1 — Bir anahtarla ilk kabul edilen gönderimden sonra Loglar ekranında `AIHub.Api`
   ServiceName'li, `Info` seviyeli, "<ServiceName> uygulaması API anahtarıyla bağlandı." mesajlı tek bir
   kayıt bulunur; aynı anahtarla 2. ve 3. gönderim yeni bağlantı kaydı üretmez. Kayıtta anahtarın hiçbir
   parçası yoktur.
-- [ ] AC-2 — Aynı yeni anahtarla aynı anda gönderilen 10 ilk gönderimden sonra tam bir bağlantı kaydı
+- [x] AC-2 — Aynı yeni anahtarla aynı anda gönderilen 10 ilk gönderimden sonra tam bir bağlantı kaydı
   bulunur.
-- [ ] AC-3 — Anahtar yenilendikten sonra yeni anahtarla ilk gönderim yeni bir bağlantı kaydı üretir.
-- [ ] AC-4 — Gönderimden en geç 1 dakika sonra kaynağın "Son log alınma" değeri o gönderimin zamanını
+- [x] AC-3 — Anahtar yenilendikten sonra yeni anahtarla ilk gönderim yeni bir bağlantı kaydı üretir.
+- [x] AC-4 — Gönderimden en geç 1 dakika sonra kaynağın "Son log alınma" değeri o gönderimin zamanını
   (dakika hassasiyetinde) gösterir; hiç log gelmemiş kaynakta "Henüz log gelmedi" yazar; anahtar iptal
   edildikten sonra değer korunur.
-- [ ] AC-5 — Bağlantı kaydı ya da "Son log alınma" yazılamazken geçerli gönderim yine kabul edilir ve
+- [x] AC-5 — Bağlantı kaydı ya da "Son log alınma" yazılamazken geçerli gönderim yine kabul edilir ve
   kabul yanıtı bu yazımı beklemez.
-- [ ] AC-6 — "Son log alınma" alanı açık/koyu temada axe ihlali üretmez ve 320 px'te taşmaz.
+- [x] AC-6 — "Son log alınma" alanı açık/koyu temada axe ihlali üretmez ve 320 px'te taşmaz.
 
 ## Definition of Done
-- [ ] Every acceptance criterion mapped to proof (test or reproducible observation)
-- [ ] `scripts/check` green
-- [ ] Independent review done; real findings fixed, noise rejected with written rationale
-- [ ] Docs / ADRs updated if behavior or architecture changed
-- [ ] Spec moved to `specs/done/` (it becomes immutable there)
+- [x] Every acceptance criterion mapped to proof (test or reproducible observation)
+- [x] `scripts/check` green
+- [x] Independent review done; real findings fixed, noise rejected with written rationale
+- [x] Docs / ADRs updated if behavior or architecture changed
+- [x] Spec moved to `specs/done/` (it becomes immutable there)
 
 ## Scorecard (fill at ship — honest numbers make the process improvable)
 | Metric | Value |
 |---|---|
-| Spec revisions | |
-| Fix rounds | |
-| Review findings: real / noise | |
-| Regressions introduced | |
-| Bugs escaped to production | |
+| Spec revisions | 1 (Revizyon 1, R-08: "Son log alınma" tablo hücresi değil, kart alanı) |
+| Fix rounds | 2 |
+| Review findings: real / noise | 9 / 1. R1: F-1, F-2, F-3, N-1, N-2, N-3. R2: N-a, N-b. R3: test sırası nit'i noise. |
+| Regressions introduced | 0. BUILD'de bulunup aynı adımda düzeltildi: bağlantı işlem bitince kapanıyordu; testlerde kapanıştaki son boşaltma hata veriyordu. |
+| Bugs escaped to production | 0 |
+
+## VERIFY ve ship kararları (harun.ozdek, 2026-12-02)
+Ayrıntılı triage kayıtları için plana bakın: `specs/plans/0018-plan.md`, "Review 1/2 triage" ve "Review 3" bölümleri.
+
+- **Kanıt:** HEAD bf436c4'te tam check `CHECK GREEN (full, 9 steps, 1118 s)`: entegrasyon 253, e2e 136. Ekran görüntüleri VERIFY'da sohbette gösterildi.
+- **G-1 (kabul):** "En geç 1 dakika", gerçek bir 30 sn'lik turla ölçülmedi; yapılandırma, açılış doğrulaması ve boşaltma testleriyle kanıtlandı. Bir boşaltma başarısız olursa gecikme 1 dakikayı aşabilir (plan, review 1 N-1).
+- **G-2 (kabul, 0018 dışı):** 320 px'te üst menü taşıyor. Bu, 0017'de kayda geçen ve her ekranda var olan menü sorunu; ayrı bir CHANGE olarak ele alınacak. 0018'in alanı 320 px'e sığıyor.
+- **G-3 (kabul):** `KeyUsageFlusher`'ın zamanlayıcı döngüsü için ayrı bir .NET testi yok. Döngü e2e'de çalışıyor (AC-4 ve AC-6 testleri değeri ancak servis boşaltınca görebiliyor). Kapanış davranışını fabrika kapanışında koşan bütün entegrasyon testleri dolaylı olarak sınıyor.

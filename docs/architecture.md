@@ -47,9 +47,10 @@ Teslim iki parçadır, tek depoda: **.NET 10 backend** (`src/`) ve **Next.js yö
   (`KeyUsageBuffer`) anahtar kimliğini ve zamanı yazar. Bu yazım veritabanına ya da kuyruğa gitmez, kabul yanıtı
   beklemez. Tampon anahtar başına tek satırdır.
   - `KeyUsageFlusher` tamponu `KeyUsage:FlushInterval` aralığında (varsayılan 30 sn) boşaltır:
-    - `UPDATE service_api_keys … WHERE first_used_at IS NULL RETURNING` satır kilidiyle sıralanır. İlk kez
-      işaretlenen anahtar için bağlantı kaydı (`AIHub.Api`, `Info`) normal ingestion yoluyla, aynı işlem içinde
-      kuyruğa yazılır. Kuyruk yazılamazsa işlem geri alınır ve kayıt sonraki boşaltmada yazılır.
+    - İşaretlenmemiş anahtarlar `SELECT … WHERE first_used_at IS NULL FOR UPDATE` ile kilitlenir; aynı anahtarı
+      aynı anda işleyen ikinci işlem birincinin commit'ini bekler. Her anahtarın bağlantı kaydı (`AIHub.Api`,
+      `Info`) normal ingestion yoluyla ayrı yazılır; yalnızca yazılabilen anahtar işaretlenir. Yazılamayan anahtar
+      sonraki boşaltmada yeniden denenir ve başka bir anahtarın kaydını tekrarlatmaz.
     - `log_sources.last_log_received_at` `GREATEST` ile ileri alınır. Değer kaynakta tutulduğu için anahtar
       yenilense ya da iptal edilse de korunur.
   - Bilinen sınırlar:

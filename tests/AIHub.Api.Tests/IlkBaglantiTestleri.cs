@@ -465,6 +465,38 @@ public sealed class IlkBaglantiTestleri(ContainerFixture containers) : IAsyncLif
             await TekDegerAsync<DateTime>("SELECT last_log_received_at FROM log_sources WHERE service_name = $1", ad));
     }
 
+    /// <summary>
+    /// 0018 review 1 F-1: aynı boşaltmada iki anahtarın ilk kullanımı var ve yalnızca ikincinin kaydı yazılamıyor. İlki
+    /// işaretli kalır, yani sonraki boşaltma onun kaydını tekrarlamaz. İkincisi işaretsiz kalır ve sonraki boşaltmada
+    /// yalnız o yazılır. Son alınma iki kaynakta da ilerler.
+    /// </summary>
+    [Fact]
+    public async Task Bir_anahtarin_kaydi_yazilamazsa_digerinin_isareti_kalir_ve_kaydi_tekrarlanmaz()
+    {
+        Baslat(migrate: true);
+        var (a, b) = (YeniAd(), YeniAd());
+        await KaynakEkleAsync(a);
+        await KaynakEkleAsync(b);
+        await AnahtarEkleAsync(a);
+        await AnahtarEkleAsync(b);
+        var idA = await TekDegerAsync<Guid>("SELECT id FROM service_api_keys WHERE service_name = $1", a);
+        var idB = await TekDegerAsync<Guid>("SELECT id FROM service_api_keys WHERE service_name = $1", b);
+        KeyUsage[] kullanim = [new(idA, a, Simdi, Simdi), new(idB, b, Simdi, Simdi.AddSeconds(5))];
+        await using var scope = Fabrika.Services.CreateAsyncScope();
+        var depo = scope.ServiceProvider.GetRequiredService<IKeyUsageStore>();
+
+        var ilkTur = new List<string>();
+        Assert.False(await depo.RecordAsync(kullanim, (ad, _) => { ilkTur.Add(ad); return Task.FromResult(ad == a); }, Ct));
+        Assert.Equal(1L, await TekDegerAsync<long>("SELECT count(*) FROM service_api_keys WHERE id = $1 AND first_used_at IS NOT NULL", idA));
+        Assert.Equal(0L, await TekDegerAsync<long>("SELECT count(*) FROM service_api_keys WHERE id = $1 AND first_used_at IS NOT NULL", idB));
+        Assert.Equal(2L, await TekDegerAsync<long>("SELECT count(*) FROM log_sources WHERE service_name = ANY($1) AND last_log_received_at IS NOT NULL", (object)new[] { a, b }));
+
+        var ikinciTur = new List<string>();
+        Assert.True(await depo.RecordAsync(kullanim, (ad, _) => { ikinciTur.Add(ad); return Task.FromResult(true); }, Ct));
+        Assert.Equal([b], ikinciTur);
+        Assert.Equal(2, ilkTur.Count);
+    }
+
     /// <summary>Bağlantı kaydı kuyruğa yazılamazsa ilk kullanım işaretlenmez; kayıt sonraki boşaltmada yazılır.</summary>
     [Fact]
     public async Task AC5_baglanti_kaydi_yazilamazsa_ilk_kullanim_isaretlenmez()

@@ -13,8 +13,8 @@ namespace AIHub.Infrastructure.Persistence;
 /// <item>İlk kullanım: <c>UPDATE … WHERE first_used_at IS NULL RETURNING</c> satır kilidiyle sıralanır. Aynı anahtarı aynı
 /// anda işaretlemeye çalışan ikinci işlem (aynı anda gelen ilk gönderimler, birden çok Api örneği), birincinin commit'ini
 /// bekler ve satırı artık dolu bulur. Bağlantı kaydı yalnızca bir kez yazılır (AC-2).</item>
-/// <item>Bağlantı kaydı kuyruğa, işaretle aynı işlem içinde yazılır. Kuyruk yazılamazsa işlem geri alınır ve kayıt bir
-/// sonraki boşaltmada yeniden denenir. Kuyruğa yazılıp commit'in başarısız olduğu nadir durumda kayıt ikinci kez
+/// <item>Her anahtarın bağlantı kaydı ayrı yazılır; yalnızca yazılabilen anahtar işaretlenir. Yazılamayan anahtar işaretsiz
+/// kalır ve sonraki boşaltmada yeniden denenir. Kuyruğa yazılıp commit'in başarısız olduğu nadir durumda kayıt ikinci kez
 /// yazılabilir; kayıp kayıttan daha az zararlıdır (plan 0018 risk 4).</item>
 /// <item>Son log alınma, <c>GREATEST</c> ile yalnızca ileri alınır.</item>
 /// </list>
@@ -35,34 +35,51 @@ internal sealed class KeyUsageStore(IDbContextFactory<AIHubDbContext> contexts, 
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             var connection = (NpgsqlConnection)db.Database.GetDbConnection();
 
-            var firstUses = new List<string>();
-            await using (var mark = new NpgsqlCommand(
-                """
-                UPDATE service_api_keys k
-                SET first_used_at = v.at
-                FROM unnest(@ids, @ats) AS v(id, at)
-                WHERE k.id = v.id AND k.first_used_at IS NULL
-                RETURNING k.service_name
-                """,
+            var tx = (NpgsqlTransaction)transaction.GetDbTransaction();
+            var firstAtById = usages.ToDictionary(u => u.KeyId, u => u.FirstAt.ToUniversalTime());
+
+            // İşaretlenmemiş anahtarlar kilitlenir. Aynı anahtarı aynı anda işleyen ikinci işlem burada bekler ve
+            // birincinin commit'inden sonra satırı dolu bulur (AC-2).
+            var candidates = new List<(Guid Id, string ServiceName)>();
+            await using (var lockCandidates = new NpgsqlCommand(
+                "SELECT id, service_name FROM service_api_keys WHERE id = ANY(@ids) AND first_used_at IS NULL FOR UPDATE",
                 connection,
-                (NpgsqlTransaction)transaction.GetDbTransaction()))
+                tx))
             {
-                mark.Parameters.AddWithValue("ids", usages.Select(u => u.KeyId).ToArray());
-                mark.Parameters.AddWithValue("ats", usages.Select(u => u.FirstAt.ToUniversalTime()).ToArray());
-                await using var reader = await mark.ExecuteReaderAsync(cancellationToken);
+                lockCandidates.Parameters.AddWithValue("ids", firstAtById.Keys.ToArray());
+                await using var reader = await lockCandidates.ExecuteReaderAsync(cancellationToken);
                 while (await reader.ReadAsync(cancellationToken))
                 {
-                    firstUses.Add(reader.GetString(0));
+                    candidates.Add((reader.GetGuid(0), reader.GetString(1)));
                 }
             }
 
-            foreach (var serviceName in firstUses)
+            // Her anahtarın kaydı ayrı yazılır; yalnızca yazılabilenler işaretlenir. Bir anahtarın kuyruk hatası,
+            // kaydı zaten yazılmış başka bir anahtarın işaretini geri almaz (0018 review 1 F-1: yoksa o anahtar sonraki
+            // boşaltmada ikinci kez "bağlandı" yazardı). Yazılamayan anahtar işaretsiz kalır, sonraki boşaltmada denenir.
+            var marked = new List<Guid>();
+            foreach (var (id, serviceName) in candidates)
             {
-                if (!await writeConnectionLog(serviceName, cancellationToken))
+                if (await writeConnectionLog(serviceName, cancellationToken))
                 {
-                    await transaction.RollbackAsync(cancellationToken);
-                    return false;
+                    marked.Add(id);
                 }
+            }
+
+            if (marked.Count > 0)
+            {
+                await using var mark = new NpgsqlCommand(
+                    """
+                    UPDATE service_api_keys k
+                    SET first_used_at = v.at
+                    FROM unnest(@ids, @ats) AS v(id, at)
+                    WHERE k.id = v.id
+                    """,
+                    connection,
+                    tx);
+                mark.Parameters.AddWithValue("ids", marked.ToArray());
+                mark.Parameters.AddWithValue("ats", marked.Select(id => firstAtById[id]).ToArray());
+                await mark.ExecuteNonQueryAsync(cancellationToken);
             }
 
             await transaction.CommitAsync(cancellationToken);
@@ -81,7 +98,10 @@ internal sealed class KeyUsageStore(IDbContextFactory<AIHubDbContext> contexts, 
             advance.Parameters.AddWithValue("names", lastBySource.Select(x => x.Name).ToArray());
             advance.Parameters.AddWithValue("ats", lastBySource.Select(x => x.At).ToArray());
             await advance.ExecuteNonQueryAsync(cancellationToken);
-            return true;
+
+            // Son alınma her durumda ilerletilir; yazılamayan bağlantı kaydı varsa sonuç false olur ve kullanım yeniden
+            // denenir (işaretlenenler tekrar yazılmaz, ilerletme tekrarlanabilir).
+            return marked.Count == candidates.Count;
         }
         catch (Exception ex) when (ex is DbException or TimeoutException || ex.InnerException is DbException or TimeoutException)
         {

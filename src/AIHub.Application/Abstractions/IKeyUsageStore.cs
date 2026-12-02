@@ -6,10 +6,11 @@ public sealed record KeyUsage(Guid KeyId, string ServiceName, DateTimeOffset Fir
 public interface IKeyUsageStore
 {
     /// <summary>
-    /// Kullanımları kalıcı yapar (Spec 0018, R-1, R-2). Tek bir veritabanı işleminde ilk kez kullanılan anahtarları
-    /// işaretler ve her biri için <paramref name="writeConnectionLog"/>'u ServiceName ile çağırır. Biri başarısız olursa
-    /// işlem geri alınır: işaret konmaz, kayıt bir sonraki denemede yazılır. Ardından kaynakların son log alınmasını
-    /// ileri alır (geri almaz). Depo erişilemezse ya da kayıt yazılamazsa <c>false</c> döner; hata fırlatmaz.
+    /// Kullanımları kalıcı yapar (Spec 0018, R-1, R-2). İlk kez kullanılan her anahtar için
+    /// <paramref name="writeConnectionLog"/>'u ServiceName ile çağırır ve yalnızca kaydı yazılabilen anahtarı işaretler.
+    /// Yazılamayan anahtar işaretsiz kalır, kaydı bir sonraki denemede yazılır; başka bir anahtarın işaretini etkilemez.
+    /// Ardından kaynakların son log alınmasını her durumda ileri alır (geri almaz). Depo erişilemezse ya da bir kayıt
+    /// yazılamazsa <c>false</c> döner; hata fırlatmaz.
     /// </summary>
     Task<bool> RecordAsync(
         IReadOnlyCollection<KeyUsage> usages,

@@ -10,9 +10,10 @@ namespace AIHub.Infrastructure.Persistence;
 /// <summary>
 /// Kullanımı kalıcı yapar (Spec 0018).
 /// <list type="bullet">
-/// <item>İlk kullanım: <c>UPDATE … WHERE first_used_at IS NULL RETURNING</c> satır kilidiyle sıralanır. Aynı anahtarı aynı
-/// anda işaretlemeye çalışan ikinci işlem (aynı anda gelen ilk gönderimler, birden çok Api örneği), birincinin commit'ini
-/// bekler ve satırı artık dolu bulur. Bağlantı kaydı yalnızca bir kez yazılır (AC-2).</item>
+/// <item>İlk kullanım: işaretlenmemiş anahtarlar <c>SELECT … WHERE first_used_at IS NULL ORDER BY id FOR UPDATE</c> ile
+/// kimlik sırasıyla kilitlenir. Aynı anahtarı aynı anda işleyen ikinci işlem (aynı anda gelen ilk gönderimler, birden çok
+/// Api örneği) birincinin commit'ini bekler ve satırı artık dolu bulur. Kaydı yazılan anahtarlar ayrı bir <c>UPDATE</c> ile
+/// işaretlenir; bağlantı kaydı yalnızca bir kez yazılır (AC-2).</item>
 /// <item>Her anahtarın bağlantı kaydı ayrı yazılır; yalnızca yazılabilen anahtar işaretlenir. Yazılamayan anahtar işaretsiz
 /// kalır ve sonraki boşaltmada yeniden denenir. Kuyruğa yazılıp commit'in başarısız olduğu nadir durumda kayıt ikinci kez
 /// yazılabilir; kayıp kayıttan daha az zararlıdır (plan 0018 risk 4).</item>

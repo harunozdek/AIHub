@@ -410,6 +410,46 @@ public sealed class IlkBaglantiTestleri(ContainerFixture containers) : IAsyncLif
 
     }
 
+    /// <summary>
+    /// 0018 review 1 N-2: iki Api örneği aynı iki anahtarı ters sırada boşaltır. Kilitler kimlik sırasıyla alındığı için
+    /// ikisi de kilitlenmeden (deadlock) biter ve her anahtarın kaydı bir kez yazılır. Not: PostgreSQL bu sorguda satırları
+    /// zaten sabit sırayla okuyor; ORDER BY kaldırılınca da bu test yeşil kalıyor (denendi). Test davranışı korur,
+    /// ORDER BY ise sıranın sorgu planına bağlı kalmamasını garanti eder.
+    /// </summary>
+    [Fact]
+    public async Task Iki_bosaltici_ayni_anahtarlari_ters_sirada_islese_de_kilitlenme_olmaz_ve_her_kayit_bir_kez_yazilir()
+    {
+        Baslat(migrate: true);
+        var (a, b) = (YeniAd(), YeniAd());
+        await KaynakEkleAsync(a);
+        await KaynakEkleAsync(b);
+        await AnahtarEkleAsync(a);
+        await AnahtarEkleAsync(b);
+        var idA = await TekDegerAsync<Guid>("SELECT id FROM service_api_keys WHERE service_name = $1", a);
+        var idB = await TekDegerAsync<Guid>("SELECT id FROM service_api_keys WHERE service_name = $1", b);
+        KeyUsage[][] siralar = [[new(idA, a, Simdi, Simdi), new(idB, b, Simdi, Simdi)], [new(idB, b, Simdi, Simdi), new(idA, a, Simdi, Simdi)]];
+        var yazilan = new System.Collections.Concurrent.ConcurrentBag<string>();
+
+        var sonuclar = await Task.WhenAll(siralar.Select(sira => Task.Run(
+            async () =>
+            {
+                await using var scope = Fabrika.Services.CreateAsyncScope();
+                return await scope.ServiceProvider.GetRequiredService<IKeyUsageStore>().RecordAsync(
+                    sira,
+                    async (ad, _) =>
+                    {
+                        yazilan.Add(ad);
+                        await Task.Delay(200, Ct);
+                        return true;
+                    },
+                    Ct);
+            },
+            Ct)));
+
+        Assert.All(sonuclar, Assert.True);
+        Assert.Equal(new[] { a, b }.Order(StringComparer.Ordinal), yazilan.Order(StringComparer.Ordinal));
+    }
+
     /// <summary>0018 review 1 N-1: 1 dakika sınırını bozan ya da zamanlayıcıyı kıran aralıkla uygulama açılmaz.</summary>
     [Theory]
     [InlineData("00:00:00")]

@@ -38,11 +38,12 @@ internal sealed class KeyUsageStore(IDbContextFactory<AIHubDbContext> contexts, 
             var tx = (NpgsqlTransaction)transaction.GetDbTransaction();
             var firstAtById = usages.ToDictionary(u => u.KeyId, u => u.FirstAt.ToUniversalTime());
 
-            // İşaretlenmemiş anahtarlar kilitlenir. Aynı anahtarı aynı anda işleyen ikinci işlem burada bekler ve
+            // İşaretlenmemiş anahtarlar kimlik sırasıyla kilitlenir: iki Api örneği aynı anahtarları farklı sırada getirse de
+            // kilitlenme (deadlock) olmaz (0018 review 1 N-2). Aynı anahtarı aynı anda işleyen ikinci işlem burada bekler ve
             // birincinin commit'inden sonra satırı dolu bulur (AC-2).
             var candidates = new List<(Guid Id, string ServiceName)>();
             await using (var lockCandidates = new NpgsqlCommand(
-                "SELECT id, service_name FROM service_api_keys WHERE id = ANY(@ids) AND first_used_at IS NULL FOR UPDATE",
+                "SELECT id, service_name FROM service_api_keys WHERE id = ANY(@ids) AND first_used_at IS NULL ORDER BY id FOR UPDATE",
                 connection,
                 tx))
             {

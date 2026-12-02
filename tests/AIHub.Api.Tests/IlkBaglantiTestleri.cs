@@ -401,11 +401,12 @@ public sealed class IlkBaglantiTestleri(ContainerFixture containers) : IAsyncLif
     [Fact]
     public async Task AC4_varsayilan_bosaltma_araligi_30_sn_ve_arka_plan_servisi_acik()
     {
-        await using var varsayilan = new AIHubFactory(containers) { ConsumerEnabled = false };
+        // Test fabrikası boşaltıcıyı varsayılan kapatır (review 1 N-3); uygulamanın varsayılanı açık.
+        Assert.True(new KeyUsageOptions().Enabled);
+        await using var varsayilan = new AIHubFactory(containers) { ConsumerEnabled = false, KeyUsageEnabled = true };
 
         var secenekler = varsayilan.Services.GetRequiredService<IOptions<KeyUsageOptions>>().Value;
         Assert.Equal(TimeSpan.FromSeconds(30), secenekler.FlushInterval);
-        Assert.True(secenekler.Enabled);
         Assert.Contains(varsayilan.Services.GetServices<IHostedService>(), s => s.GetType().Name == "KeyUsageFlusher");
 
     }

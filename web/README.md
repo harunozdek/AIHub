@@ -154,6 +154,14 @@ sınırı) backend'dedir; ekran alan hatalarını ve mesajları backend'den alı
   anahtarlar, güncellemede listeye "Sistem" tarafından eklenmiş kaynak olarak aktarılır. Güncellemeden
   sonra elle eklenen bir anahtar çalışır ama listede görünmez (plan 0017 risk 3). Aynı ad ekrandan
   kaynak olarak eklenirse o elle eklenmiş anahtar uyarısız iptal olur; uygulamaya yeni anahtarı girin.
+- **Bağlantı kaydı ve son log alınma (Spec 0018):**
+  - Bir anahtarla ilk log kabul edilince Loglar ekranına `AIHub.Api` adına, `Info` seviyesinde "<ServiceName>
+    uygulaması API anahtarıyla bağlandı." kaydı düşer. Aynı anahtarla sonraki loglar kayıt üretmez; yenilenen
+    anahtarın ilk kullanımı yeni kayıt üretir.
+  - Kartta "Son log alınma" o kaynağın en son kabul edilen logunun zamanını dakika hassasiyetinde gösterir. Hiç log
+    gelmediyse "Henüz log gelmedi" yazar. Değer en fazla 1 dakika geriden gelir; ekran kendiliğinden yenilenmez.
+  - Güncellemeden önce log göndermiş uygulamalar için geriye dönük kayıt yazılmaz; son log alınma mevcut loglardan
+    doldurulur.
 
 Girişten sonra ve kök adreste **Dashboard** açılır (Spec 0006): son 24 saatin önem derecesi
 sayıları, en çok hata üreten servisler, en sık exception türleri ve izlenen uygulamaların durumu.

@@ -36,6 +36,12 @@ public sealed class LogSource
 
     public Guid KeyActionBy { get; private set; }
 
+    /// <summary>
+    /// Kaynağın anahtarıyla kabul edilen en son gönderimin zamanı; hiç log gelmediyse boş (Spec 0018, R-2). Kaynakta
+    /// tutulur, bu yüzden anahtar yenilense ya da iptal edilse de korunur. Kullanım tamponu boşaltılınca ileri alınır.
+    /// </summary>
+    public DateTimeOffset? LastLogReceivedAt { get; private set; }
+
     /// <summary>Yeni kaynak, anahtarı üretilmiş olarak doğar (R-2).</summary>
     public static Result<LogSource> Create(Guid id, string? serviceName, DateTimeOffset now, Guid createdBy)
     {

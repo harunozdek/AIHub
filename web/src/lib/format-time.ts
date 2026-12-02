@@ -104,3 +104,29 @@ export function useTimeZoneName(iso: string): string {
 export function LocalTime({ iso }: { iso: string }) {
   return createElement("time", { dateTime: iso }, useLocalTime(iso));
 }
+
+/** Gün, ay, yıl, saat, dakika ve saat dilimi; saniyesiz (Spec 0018, R-2: "Son log alınma" dakika hassasiyetinde). */
+function formatMinute(iso: string, timeZone?: string): string {
+  return new Intl.DateTimeFormat("tr-TR", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZoneName: "short",
+    timeZone,
+  }).format(new Date(iso));
+}
+
+/** Dakika hassasiyetinde zaman öğesi. İlk çizim UTC, tarayıcıda yerel saat; ikisi de saat dilimini yazar. */
+export function LocalMinute({ iso }: { iso: string }) {
+  return createElement(
+    "time",
+    { dateTime: iso },
+    useSyncExternalStore(
+      noSubscription,
+      () => formatMinute(iso),
+      () => formatMinute(iso, "UTC"),
+    ),
+  );
+}

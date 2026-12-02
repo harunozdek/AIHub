@@ -30,6 +30,13 @@ public sealed class AIHubFactory(ContainerFixture containers) : WebApplicationFa
     /// </summary>
     public bool MonitoringEnabled { get; init; }
 
+    /// <summary>
+    /// Anahtar kullanımı boşaltıcısı (Spec 0018). Varsayılan kapalı: testler paylaşılan veritabanı ve stream'de çalışır;
+    /// bir testin boşaltması başka bir testin tüketicisine AIHub.Api bağlantı kaydı düşürmemeli (0018 review 1 N-3).
+    /// Gereken test açar ya da boşaltmayı elle çağırır.
+    /// </summary>
+    public bool KeyUsageEnabled { get; init; }
+
     /// <summary>Testlerde kısa denetim aralığı ve zaman aşımı; varsayılanlar ayrı bir testte doğrulanır (plan 0005, risk 1, 2).</summary>
     public IReadOnlyDictionary<string, string?> MonitoringSettings { get; init; } = new Dictionary<string, string?>
     {
@@ -53,6 +60,9 @@ public sealed class AIHubFactory(ContainerFixture containers) : WebApplicationFa
 
     public Action<IServiceCollection>? TestServices { get; init; }
 
+    /// <summary>Ek ayarlar; en son uygulanır (ör. Spec 0018: teste özel stream, elle boşaltma).</summary>
+    public IReadOnlyDictionary<string, string?> Settings { get; init; } = new Dictionary<string, string?>();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
@@ -66,12 +76,18 @@ public sealed class AIHubFactory(ContainerFixture containers) : WebApplicationFa
         // Testlerde hız için düşük tur; üretim değeri ayrı bir testte doğrulanır (plan 0004, risk 6).
         builder.UseSetting("Auth:PasswordHash:Iterations", "1000");
         builder.UseSetting("Monitoring:Enabled", MonitoringEnabled.ToString());
+        builder.UseSetting("KeyUsage:Enabled", KeyUsageEnabled.ToString());
         foreach (var (key, value) in MonitoringSettings)
         {
             builder.UseSetting(key, value);
         }
 
         foreach (var (key, value) in AuthSettings)
+        {
+            builder.UseSetting(key, value);
+        }
+
+        foreach (var (key, value) in Settings)
         {
             builder.UseSetting(key, value);
         }

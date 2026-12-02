@@ -1,5 +1,6 @@
 using System.Buffers;
 using AIHub.Api.Auth;
+using AIHub.Application.Abstractions;
 using AIHub.Application.Ingestion;
 using AIHub.Domain.Logs;
 
@@ -15,7 +16,12 @@ internal static class LogsEndpoints
     }
 
     /// <summary>Doğrular, kuyruğa yazar ve depoyu beklemeden 202 döner (BR-1).</summary>
-    private static async Task<IResult> IngestAsync(HttpContext context, IngestLogHandler handler, CancellationToken cancellationToken)
+    private static async Task<IResult> IngestAsync(
+        HttpContext context,
+        IngestLogHandler handler,
+        IKeyUsageRecorder keyUsage,
+        IClock clock,
+        CancellationToken cancellationToken)
     {
         var serviceName = context.User.FindFirst(ApiKeyAuthenticationHandler.ServiceNameClaim)!.Value;
 
@@ -34,6 +40,10 @@ internal static class LogsEndpoints
         var result = await handler.HandleAsync(request.Value.ToCommand(serviceName), cancellationToken);
         if (result.IsSuccess)
         {
+            // Spec 0018: kullanım yalnızca bellekte not edilir; ilk bağlantı kaydı ve son log alınma arka planda yazılır.
+            // Kabul yanıtı bunu beklemez (R-3).
+            var keyId = Guid.Parse(context.User.FindFirst(ApiKeyAuthenticationHandler.KeyIdClaim)!.Value);
+            keyUsage.Record(keyId, serviceName, clock.UtcNow);
             return Results.Accepted(uri: null, value: new { id = result.Value });
         }
 

@@ -23,6 +23,9 @@ internal sealed class ApiKeyAuthenticationHandler(
     public const string HeaderName = "X-Api-Key";
     public const string ServiceNameClaim = "service_name";
 
+    /// <summary>Eşleşen anahtarın kimliği: kabul edilen gönderimin kullanımı bu anahtara yazılır (Spec 0018).</summary>
+    public const string KeyIdClaim = "key_id";
+
     private bool _keyStoreUnavailable;
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
@@ -33,19 +36,21 @@ internal sealed class ApiKeyAuthenticationHandler(
             return AuthenticateResult.NoResult();
         }
 
-        var lookup = await apiKeyStore.FindServiceNameAsync(rawKey, Context.RequestAborted);
+        var lookup = await apiKeyStore.FindAsync(rawKey, Context.RequestAborted);
         if (!lookup.IsSuccess)
         {
             _keyStoreUnavailable = true;
             return AuthenticateResult.Fail("Anahtar deposu erişilemez.");
         }
 
-        if (lookup.Value is not { } serviceName)
+        if (lookup.Value is not { } match)
         {
             return AuthenticateResult.Fail("Geçersiz veya iptal edilmiş API anahtarı.");
         }
 
-        var identity = new ClaimsIdentity([new Claim(ServiceNameClaim, serviceName)], SchemeName);
+        var identity = new ClaimsIdentity(
+            [new Claim(ServiceNameClaim, match.ServiceName), new Claim(KeyIdClaim, match.KeyId.ToString())],
+            SchemeName);
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName));
     }
 

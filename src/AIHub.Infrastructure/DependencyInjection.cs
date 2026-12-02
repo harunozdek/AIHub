@@ -1,5 +1,6 @@
 using AIHub.Application.Abstractions;
 using AIHub.Infrastructure.Health;
+using AIHub.Infrastructure.LogSources;
 using AIHub.Infrastructure.Messaging;
 using AIHub.Infrastructure.Monitoring;
 using AIHub.Infrastructure.Persistence;
@@ -64,6 +65,20 @@ public static class DependencyInjection
         if (monitoring.Enabled)
         {
             services.AddHostedService<HealthCheckWorker>();
+        }
+
+        // Spec 0018: anahtar kullanımı (ilk bağlantı kaydı, son log alınma) kabul yanıtından bağımsız boşaltılır.
+        services.AddOptions<KeyUsageOptions>()
+            .Bind(configuration.GetSection(KeyUsageOptions.SectionName))
+            .Validate(
+                o => o.FlushInterval > TimeSpan.Zero && o.FlushInterval < TimeSpan.FromMinutes(1),
+                "KeyUsage:FlushInterval 0'dan büyük ve 1 dakikadan küçük olmalıdır (Spec 0018, R-2).")
+            .ValidateOnStart();
+        services.AddScoped<IKeyUsageStore, KeyUsageStore>();
+        var keyUsage = configuration.GetSection(KeyUsageOptions.SectionName).Get<KeyUsageOptions>() ?? new KeyUsageOptions();
+        if (keyUsage.Enabled)
+        {
+            services.AddHostedService<KeyUsageFlusher>();
         }
 
         AddRabbitMq(services, configuration);

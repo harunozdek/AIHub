@@ -21,7 +21,7 @@ internal sealed class ApiKeyStore(
     IOptions<IngestionOptions> options,
     ILogger<ApiKeyStore> logger) : IApiKeyStore
 {
-    public async Task<Result<string?>> FindServiceNameAsync(string rawApiKey, CancellationToken cancellationToken)
+    public async Task<Result<ApiKeyMatch?>> FindAsync(string rawApiKey, CancellationToken cancellationToken)
     {
         var hash = ApiKeyHasher.Hash(rawApiKey);
         using var lookupCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -35,28 +35,28 @@ internal sealed class ApiKeyStore(
             // Geride bırakılan sorgunun hatası gözlemlenir; sürücü vazgeçtiğinde bağlam kendini kapatır.
             _ = lookup.ContinueWith(t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
             logger.LogWarning("Anahtar deposu {Timeout} içinde yanıt vermedi; gönderim reddedildi.", options.Value.KeyLookupTimeout);
-            return Result<string?>.Failure(IngestionErrors.KeyStoreUnavailable);
+            return Result<ApiKeyMatch?>.Failure(IngestionErrors.KeyStoreUnavailable);
         }
 
         try
         {
-            return Result<string?>.Success(await lookup);
+            return Result<ApiKeyMatch?>.Success(await lookup);
         }
         // Npgsql EF stratejisi geçici bağlantı hatasını InvalidOperationException içine sarar; iç hata da bakılır.
         catch (Exception ex) when (ex is DbException or TimeoutException || ex.InnerException is DbException or TimeoutException)
         {
             logger.LogWarning(ex, "Anahtar deposu erişilemez; gönderim reddedildi.");
-            return Result<string?>.Failure(IngestionErrors.KeyStoreUnavailable);
+            return Result<ApiKeyMatch?>.Failure(IngestionErrors.KeyStoreUnavailable);
         }
     }
 
-    private async Task<string?> LookupAsync(byte[] hash, CancellationToken cancellationToken)
+    private async Task<ApiKeyMatch?> LookupAsync(byte[] hash, CancellationToken cancellationToken)
     {
         await using var db = await contexts.CreateDbContextAsync(cancellationToken);
         return await db.ServiceApiKeys
             .AsNoTracking()
             .Where(k => k.KeyHash == hash && k.RevokedAt == null)
-            .Select(k => k.ServiceName)
+            .Select(k => new ApiKeyMatch(k.Id, k.ServiceName))
             .FirstOrDefaultAsync(cancellationToken);
     }
 }

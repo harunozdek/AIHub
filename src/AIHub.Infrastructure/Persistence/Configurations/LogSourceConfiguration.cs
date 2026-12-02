@@ -19,6 +19,7 @@ internal sealed class LogSourceConfiguration : IEntityTypeConfiguration<LogSourc
         builder.Property(s => s.KeyAction).HasColumnName("key_action").HasConversion<string>().HasMaxLength(16).IsRequired();
         builder.Property(s => s.KeyActionAt).HasColumnName("key_action_at").IsRequired();
         builder.Property(s => s.KeyActionBy).HasColumnName("key_action_by").IsRequired();
+        builder.Property(s => s.LastLogReceivedAt).HasColumnName("last_log_received_at");
 
         // Bir ServiceName en fazla bir kez log kaynağıdır; karşılaştırma log kayıtlarındaki gibi birebirdir (Spec 0017, R-1).
         builder.HasIndex(s => s.ServiceName).IsUnique().HasDatabaseName("ux_log_sources_service_name");

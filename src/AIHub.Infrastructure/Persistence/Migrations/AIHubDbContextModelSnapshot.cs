@@ -50,6 +50,10 @@ namespace AIHub.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("key_action_by");
 
+                    b.Property<DateTimeOffset?>("LastLogReceivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_log_received_at");
+
                     b.Property<string>("ServiceName")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -311,6 +315,10 @@ namespace AIHub.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("FirstUsedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_used_at");
 
                     b.Property<byte[]>("KeyHash")
                         .IsRequired()

@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { ModalPencere, PencereBasligi } from "@/components/modal-pencere";
 import type { IssuedLogSourceKey, LogSource } from "@/lib/api-client";
-import { LocalTime } from "@/lib/format-time";
+import { LocalMinute, LocalTime } from "@/lib/format-time";
 import type { AnahtarIslemi } from "./actions";
 import { AnahtarGosterimi } from "./anahtar-gosterimi";
 import { EklemeFormu } from "./ekleme-penceresi";
@@ -162,6 +162,9 @@ export function KaynakListesi({ kaynaklar }: { kaynaklar: LogSource[] }) {
                 <dd className="min-w-0 break-words">
                   {k.keyActionBy ?? "—"}, <LocalTime iso={k.keyActionAt} />
                 </dd>
+                {/* Spec 0018, R-2: anahtar yenilense ya da iptal edilse de korunur; en fazla 1 dk geriden gelir. */}
+                <dt className="text-zinc-600 dark:text-zinc-400">Son log alınma</dt>
+                <dd className="min-w-0 break-words">{k.lastLogReceivedAt ? <LocalMinute iso={k.lastLogReceivedAt} /> : "Henüz log gelmedi"}</dd>
               </dl>
               <div className="mt-3 flex flex-wrap gap-2">
                 <button

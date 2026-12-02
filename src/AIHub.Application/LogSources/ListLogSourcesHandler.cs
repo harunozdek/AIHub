@@ -25,7 +25,8 @@ public sealed class ListLogSourcesHandler(ILogSourceRepository sources, IUserRep
                 NameOf(i.Source.CreatedBy),
                 i.Source.KeyAction,
                 i.Source.KeyActionAt,
-                NameOf(i.Source.KeyActionBy)))
+                NameOf(i.Source.KeyActionBy),
+                i.Source.LastLogReceivedAt))
             .ToArray();
     }
 }

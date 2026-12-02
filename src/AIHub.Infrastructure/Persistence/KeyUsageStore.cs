@@ -64,7 +64,7 @@ internal sealed class KeyUsageStore(IDbContextFactory<AIHubDbContext> contexts, 
             var marked = new List<Guid>();
             foreach (var (id, serviceName) in candidates)
             {
-                if (await writeConnectionLog(serviceName, CancellationToken.None))
+                if (await TryWriteAsync(writeConnectionLog, serviceName))
                 {
                     marked.Add(id);
                 }
@@ -110,6 +110,24 @@ internal sealed class KeyUsageStore(IDbContextFactory<AIHubDbContext> contexts, 
         catch (Exception ex) when (ex is DbException or TimeoutException || ex.InnerException is DbException or TimeoutException)
         {
             logger.LogWarning(ex, "Anahtar kullanımı depoya yazılamadı.");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Bir anahtarın kaydını yazar; beklenmeyen bir hata o anahtar için "yazılamadı" sayılır. Hata yukarı çıksaydı işlem geri
+    /// alınır ve aynı boşaltmada kaydı zaten yazılmış anahtarlar işaretsiz kalıp sonraki boşaltmada ikinci kez "bağlandı"
+    /// yazardı (0018 review 2 N-a).
+    /// </summary>
+    private async Task<bool> TryWriteAsync(Func<string, CancellationToken, Task<bool>> writeConnectionLog, string serviceName)
+    {
+        try
+        {
+            return await writeConnectionLog(serviceName, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Bağlantı kaydı yazılamadı; sonraki boşaltmada yeniden denenecek.");
             return false;
         }
     }

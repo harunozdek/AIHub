@@ -572,6 +572,37 @@ public sealed class IlkBaglantiTestleri(ContainerFixture containers) : IAsyncLif
     }
 
     /// <summary>
+    /// 0018 review 2 N-a: bir anahtarın kaydı yazılırken beklenmeyen bir hata fırlarsa, aynı boşaltmada kaydı yazılmış
+    /// anahtarın işareti korunur; hata o anahtar için "yazılamadı" sayılır ve sonraki boşaltmada yalnız o denenir.
+    /// </summary>
+    [Fact]
+    public async Task Kayit_yazilirken_hata_firlarsa_digerinin_isareti_korunur()
+    {
+        Baslat(migrate: true);
+        var (a, b) = (YeniAd(), YeniAd());
+        await KaynakEkleAsync(a);
+        await KaynakEkleAsync(b);
+        await AnahtarEkleAsync(a);
+        await AnahtarEkleAsync(b);
+        var idA = await TekDegerAsync<Guid>("SELECT id FROM service_api_keys WHERE service_name = $1", a);
+        var idB = await TekDegerAsync<Guid>("SELECT id FROM service_api_keys WHERE service_name = $1", b);
+        KeyUsage[] kullanim = [new(idA, a, Simdi, Simdi), new(idB, b, Simdi, Simdi)];
+        await using var scope = Fabrika.Services.CreateAsyncScope();
+        var depo = scope.ServiceProvider.GetRequiredService<IKeyUsageStore>();
+
+        Assert.False(await depo.RecordAsync(
+            kullanim,
+            (ad, _) => ad == b ? throw new ObjectDisposedException("kuyruk") : Task.FromResult(true),
+            Ct));
+
+        Assert.Equal(1L, await TekDegerAsync<long>("SELECT count(*) FROM service_api_keys WHERE id = $1 AND first_used_at IS NOT NULL", idA));
+        Assert.Equal(0L, await TekDegerAsync<long>("SELECT count(*) FROM service_api_keys WHERE id = $1 AND first_used_at IS NOT NULL", idB));
+        var ikinciTur = new List<string>();
+        Assert.True(await depo.RecordAsync(kullanim, (ad, _) => { ikinciTur.Add(ad); return Task.FromResult(true); }, Ct));
+        Assert.Equal([b], ikinciTur);
+    }
+
+    /// <summary>
     /// 0018 review 1 F-2: kapanış iptali, bağlantı kaydı kuyruğa yazıldıktan sonra gelirse işaret yine kalıcı olur. Yoksa
     /// kapanıştaki son boşaltma kaydı ikinci kez yazardı.
     /// </summary>

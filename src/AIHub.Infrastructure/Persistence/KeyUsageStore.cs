@@ -57,10 +57,13 @@ internal sealed class KeyUsageStore(IDbContextFactory<AIHubDbContext> contexts, 
             // Her anahtarın kaydı ayrı yazılır; yalnızca yazılabilenler işaretlenir. Bir anahtarın kuyruk hatası,
             // kaydı zaten yazılmış başka bir anahtarın işaretini geri almaz (0018 review 1 F-1: yoksa o anahtar sonraki
             // boşaltmada ikinci kez "bağlandı" yazardı). Yazılamayan anahtar işaretsiz kalır, sonraki boşaltmada denenir.
+            // Kuyruğa yazmaya başlandıktan sonra iptal dikkate alınmaz: kayıt yazılıp işlem kapanış iptaliyle geri alınsaydı,
+            // kapanıştaki son boşaltma kaydı ikinci kez yazardı (0018 review 1 F-2). Kalan adımlar kısadır, Redis ve
+            // PostgreSQL zaman aşımlarıyla sınırlıdır.
             var marked = new List<Guid>();
             foreach (var (id, serviceName) in candidates)
             {
-                if (await writeConnectionLog(serviceName, cancellationToken))
+                if (await writeConnectionLog(serviceName, CancellationToken.None))
                 {
                     marked.Add(id);
                 }
@@ -79,10 +82,10 @@ internal sealed class KeyUsageStore(IDbContextFactory<AIHubDbContext> contexts, 
                     tx);
                 mark.Parameters.AddWithValue("ids", marked.ToArray());
                 mark.Parameters.AddWithValue("ats", marked.Select(id => firstAtById[id]).ToArray());
-                await mark.ExecuteNonQueryAsync(cancellationToken);
+                await mark.ExecuteNonQueryAsync(CancellationToken.None);
             }
 
-            await transaction.CommitAsync(cancellationToken);
+            await transaction.CommitAsync(CancellationToken.None);
 
             var lastBySource = usages.GroupBy(u => u.ServiceName, StringComparer.Ordinal)
                 .Select(g => (Name: g.Key, At: g.Max(u => u.LastAt).ToUniversalTime()))
@@ -97,7 +100,7 @@ internal sealed class KeyUsageStore(IDbContextFactory<AIHubDbContext> contexts, 
                 connection);
             advance.Parameters.AddWithValue("names", lastBySource.Select(x => x.Name).ToArray());
             advance.Parameters.AddWithValue("ats", lastBySource.Select(x => x.At).ToArray());
-            await advance.ExecuteNonQueryAsync(cancellationToken);
+            await advance.ExecuteNonQueryAsync(CancellationToken.None);
 
             // Son alınma her durumda ilerletilir; yazılamayan bağlantı kaydı varsa sonuç false olur ve kullanım yeniden
             // denenir (işaretlenenler tekrar yazılmaz, ilerletme tekrarlanabilir).

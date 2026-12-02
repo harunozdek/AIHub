@@ -497,6 +497,35 @@ public sealed class IlkBaglantiTestleri(ContainerFixture containers) : IAsyncLif
         Assert.Equal(2, ilkTur.Count);
     }
 
+    /// <summary>
+    /// 0018 review 1 F-2: kapanış iptali, bağlantı kaydı kuyruğa yazıldıktan sonra gelirse işaret yine kalıcı olur. Yoksa
+    /// kapanıştaki son boşaltma kaydı ikinci kez yazardı.
+    /// </summary>
+    [Fact]
+    public async Task Kayit_yazildiktan_sonra_gelen_iptal_isareti_geri_aldirmaz()
+    {
+        Baslat(migrate: true);
+        var ad = YeniAd();
+        await KaynakEkleAsync(ad);
+        await AnahtarEkleAsync(ad);
+        var anahtarId = await TekDegerAsync<Guid>("SELECT id FROM service_api_keys WHERE service_name = $1", ad);
+        await using var scope = Fabrika.Services.CreateAsyncScope();
+        var depo = scope.ServiceProvider.GetRequiredService<IKeyUsageStore>();
+        using var kapanis = new CancellationTokenSource();
+
+        var sonuc = await depo.RecordAsync(
+            [new KeyUsage(anahtarId, ad, Simdi, Simdi)],
+            async (_, _) =>
+            {
+                await kapanis.CancelAsync();
+                return true;
+            },
+            kapanis.Token);
+
+        Assert.True(sonuc);
+        Assert.Equal(1L, await TekDegerAsync<long>("SELECT count(*) FROM service_api_keys WHERE id = $1 AND first_used_at IS NOT NULL", anahtarId));
+    }
+
     /// <summary>Bağlantı kaydı kuyruğa yazılamazsa ilk kullanım işaretlenmez; kayıt sonraki boşaltmada yazılır.</summary>
     [Fact]
     public async Task AC5_baglanti_kaydi_yazilamazsa_ilk_kullanim_isaretlenmez()

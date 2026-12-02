@@ -410,6 +410,23 @@ public sealed class IlkBaglantiTestleri(ContainerFixture containers) : IAsyncLif
 
     }
 
+    /// <summary>0018 review 1 N-1: 1 dakika sınırını bozan ya da zamanlayıcıyı kıran aralıkla uygulama açılmaz.</summary>
+    [Theory]
+    [InlineData("00:00:00")]
+    [InlineData("00:01:00")]
+    [InlineData("00:05:00")]
+    public async Task Gecersiz_bosaltma_araligiyla_uygulama_acilmaz(string aralik)
+    {
+        await using var fabrika = new AIHubFactory(containers)
+        {
+            ConsumerEnabled = false,
+            Settings = new Dictionary<string, string?> { ["KeyUsage:FlushInterval"] = aralik },
+        };
+
+        var hata = Assert.ThrowsAny<Exception>(() => fabrika.Services);
+        Assert.Contains("KeyUsage:FlushInterval", hata.ToString(), StringComparison.Ordinal);
+    }
+
     // --- AC-5 ----------------------------------------------------------------------------------------------------
 
     /// <summary>

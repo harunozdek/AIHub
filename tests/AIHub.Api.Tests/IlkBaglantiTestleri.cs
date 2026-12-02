@@ -180,8 +180,24 @@ public sealed class IlkBaglantiTestleri(ContainerFixture containers) : IAsyncLif
         await LogEkleAsync("loglu", Simdi.AddDays(-2));
         await KaynakEkleAsync("logsuz");
         await AnahtarEkleAsync("logsuz");
+        // Review 1 F-3: güncellemeden önce yenilenmiş, yeni anahtarla hiç log gelmemiş kaynak. Eski anahtarın logu yeni
+        // anahtarı "kullanılmış" yapmaz; yeni anahtarın ilk kullanımı bağlantı kaydı üretir.
+        await KaynakEkleAsync("yenilenmis");
+        await AnahtarEkleAsync("yenilenmis", iptal: Simdi.AddDays(-1));
+        await LogEkleAsync("yenilenmis", Simdi.AddDays(-5));
+        await KomutAsync(
+            "INSERT INTO service_api_keys (id, service_name, key_hash, created_at) VALUES ($1, 'yenilenmis', $2, $3)",
+            Guid.CreateVersion7(),
+            RandomNumberGenerator.GetBytes(32),
+            Simdi.AddDays(-1));
 
         await MigrateAsync();
+        Assert.Equal(
+            0L,
+            await TekDegerAsync<long>("SELECT count(*) FROM service_api_keys WHERE service_name = 'yenilenmis' AND first_used_at IS NOT NULL"));
+        Assert.Equal(
+            Simdi.AddDays(-5).UtcDateTime,
+            await TekDegerAsync<DateTime>("SELECT last_log_received_at FROM log_sources WHERE service_name = 'yenilenmis'"));
 
         Assert.Equal(
             Simdi.AddDays(-10).UtcDateTime,

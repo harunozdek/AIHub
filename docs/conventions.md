@@ -22,9 +22,10 @@
 - **Backend:** C# / .NET **10**. `global.json` en az SDK 10.0.100 ister (`rollForward: latestFeature`;
   geliştirme makinesinde 10.0.4xx, CI'da `10.0.x`). ASP.NET Core 10.
 - **Veritabanı:** PostgreSQL, EF Core + Npgsql sağlayıcısı. `Metadata` alanı `JSONB`.
-- **Önbellek/kuyruk:** Redis — log akışı için Redis Stream, ayrıca rate limiting.
-- **Mesaj aracısı:** RabbitMQ (`RabbitMQ.Client`, yalnızca `Infrastructure`; Spec 0019). Yalnızca
-  yapılandırılmıştır, henüz kullanan yok; log akışı Redis Stream'de kalır. Yerelde `compose.yaml`.
+- **Log kuyruğu / mesaj aracısı:** RabbitMQ (`RabbitMQ.Client`, yalnızca `Infrastructure`; Spec 0019, Spec 0020,
+  ADR 0004). Zorunludur; yerelde `compose.yaml`.
+- **Redis:** Log akışında yalnızca geçiş boşaltması için (Spec 0020, R-9; `StackExchange.Redis`, yalnızca
+  `Infrastructure`); bağlantı dizesi isteğe bağlıdır. Öngörülen rate limiting kullanımı `docs/security.md`'dedir.
 - **Frontend:** Next.js (App Router) + TypeScript + Tailwind CSS, Node **24** (`web/`).
 - **Test:** xUnit + `WebApplicationFactory`; panel için Playwright (`docs/testing.md`).
 
@@ -39,7 +40,7 @@
 
 ## Error handling
 Tek kutsal desen: **`Result<T>` + sınırda ProblemDetails**.
-- `Application`'da *beklenen* hatalar (geçersiz LogLevel, eksik ServiceName, Redis erişilemez,
+- `Application`'da *beklenen* hatalar (geçersiz LogLevel, eksik ServiceName, kuyruk erişilemez,
   AI servisi zaman aşımı) `Result<T>` olarak döner — kontrol akışıdır, exception değil.
 - Exception yalnızca gerçekten beklenmeyen durumlar içindir.
 - `Api` sınırında **global exception middleware** her şeyi RFC 9457 **ProblemDetails**'a çevirir.

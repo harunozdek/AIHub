@@ -1,5 +1,5 @@
-# Yerel geliştirme altyapısı (Spec 0019) — yalnızca RabbitMQ.
-# Kullanım ve backend ayarları: web/README.md, "RabbitMQ (isteğe bağlı)".
+# Yerel geliştirme altyapısı (Spec 0019, Spec 0020) — yalnızca RabbitMQ (log kuyruğu, zorunlu).
+# Kullanım ve backend ayarları: web/README.md, "RabbitMQ (zorunlu, Spec 0019 ve Spec 0020)".
 #   Başlat:            docker compose up -d
 #   Durdur:            docker compose down       (veri volume'da kalır)
 #   Veriyle sil:       docker compose down -v

@@ -10,7 +10,7 @@ AIHub, kurum içindeki Java ve .NET Core servislerinden gelen logları ve except
 merkezde toplayan, depolayan ve AI desteğiyle kök neden analizi üreten bir gözlemlenebilirlik
 platformudur. Mimari stil **Clean Architecture**: bağımlılıklar içe doğru akar
 (`Api` → `Application` → `Domain`; `Infrastructure` dışarıda, yalnızca DI ile bağlanır). Sebep:
-log ingestion'ın değişmez iş kuralları, değişken altyapıdan (PostgreSQL, Redis, AI sağlayıcısı)
+log ingestion'ın değişmez iş kuralları, değişken altyapıdan (PostgreSQL, RabbitMQ, AI sağlayıcısı)
 bağımsız olarak test edilebilir kalmalı — ADR 0001.
 
 Teslim iki parçadır, tek depoda: **.NET 10 backend** (`src/`) ve **Next.js yönetim paneli**
@@ -22,7 +22,7 @@ Teslim iki parçadır, tek depoda: **.NET 10 backend** (`src/`) ve **Next.js yö
 |---|---|---|
 | `src/AIHub.Domain` | Entity'ler, değer tipleri, iş kuralları — çerçevesiz, bağımlılıksız | LogEntry ve LogLevel'ın anlamı, domain invariant'ları |
 | `src/AIHub.Application` | Kullanım senaryoları ve dış dünya arayüzleri (`IAiAnalysisService`, repository arayüzleri) | İş akışı kararları: ingestion işleme, analiz tetikleme |
-| `src/AIHub.Infrastructure` | Arayüzlerin somut uygulamaları: EF Core + PostgreSQL, Redis Stream, RabbitMQ bağlantı kaydı (Spec 0019), AI sağlayıcı istemcisi | Kalıcılık şeması, migration'lar, dış sistem erişimi |
+| `src/AIHub.Infrastructure` | Arayüzlerin somut uygulamaları: EF Core + PostgreSQL, RabbitMQ log kuyruğu (Spec 0020, ADR 0004), Redis geçiş boşaltması, AI sağlayıcı istemcisi | Kalıcılık şeması, migration'lar, dış sistem erişimi |
 | `src/AIHub.Api` | HTTP yüzeyi: uç noktalar, kimlik doğrulama, global exception middleware, DI kablolaması | Dışa açık istek/yanıt sözleşmesi |
 | `web/` | Next.js (App Router) + TypeScript + Tailwind yönetim paneli | Panel arayüzü ve istemci tarafı durumu |
 | `tests/` | xUnit test projeleri; `src/` yapısını aynalar | — |
@@ -31,10 +31,29 @@ Teslim iki parçadır, tek depoda: **.NET 10 backend** (`src/`) ve **Next.js yö
 
 - Bağımlılık yönü **içe doğru**: `Api` → `Application` → `Domain`. `Infrastructure` yalnızca
   `Application`'ın arayüzlerini uygular ve `Api`'de DI ile bağlanır.
-- **Log ingestion asenkrondur:** `POST /api/logs` isteği doğrular, logu **Redis Stream**'e yazar ve
-  `202 Accepted` döner. Ayrı bir tüketici (`BackgroundService`) stream'den okuyup PostgreSQL'e
-  yazar ve gerektiğinde AI analizini tetikler. Sebep: süreç çökerse kuyruktaki kayıt kaybolmaz ve
-  yazma gecikmesi log gönderen mikroservise yansımaz.
+- **Log ingestion asenkrondur (Spec 0020, ADR 0004):** `POST /api/logs` isteği doğrular, logu
+  **RabbitMQ** kuyruğuna (`Ingestion:QueueName`, varsayılan `aihub.logs`) yazar ve `202 Accepted` döner.
+  Ayrı bir tüketici (`RabbitMqLogConsumer`) kuyruktan okuyup PostgreSQL'e yazar ve gerektiğinde AI
+  analizini tetikler. Sebep: süreç çökerse kuyruktaki kayıt kaybolmaz ve yazma gecikmesi log gönderen
+  mikroservise yansımaz.
+  - Kuyruk ve ölü mesaj kuyruğu (`aihub.logs.dead`) kalıcı klasik kuyruklardır; mesajlar kalıcıdır.
+    202 ancak aracı publisher confirm ile mesajı aldığını onayladıktan sonra döner.
+  - Bağlantı, yayın ve onay `Ingestion:PublishTimeout` (varsayılan 2 sn) içinde bitmezse ya da aracı
+    reddederse gönderim 503 alır. Yayıncı ve sağlık denetimi tek bir bağlantıyı paylaşır. Bağlantı ilk
+    kullanımda kurulur; kopan bağlantı ya da kanal bir sonraki gönderimde yeniden kurulur.
+  - Tüketici el ile onaylar (`PrefetchCount`, varsayılan 50). Onay yalnızca depo yazımından sonra verilir.
+    - Geçici depo hatasında mesaj onaylanmadan elde tutulur ve artan aralıkla yeniden denenir.
+    - Okunamayan mesaj ya da SQLSTATE 22 önce ölü mesaj kuyruğuna onaylı olarak yayınlanır
+      (`x-aihub-reason` başlığıyla), sonra onaylanır.
+    - Kanal ya da bağlantı kapanınca tüketici artan aralıkla yeniden bağlanır; onaylanmamış mesajlar
+      aracıda kuyruğa döner.
+    - Teslim en az bir kezdir. Depo log kimliğiyle idempotenttir; yazım sırası garanti edilmez.
+  - Bilinen sınır: aracı onayı zaman aşımından hemen sonra gelirse gönderen 503 alır ama mesaj kuyruğa
+    girmiş olabilir. Gönderenin yeniden denemesi aynı logu yeni bir kimlikle ikinci kez yazar.
+  - **Geçiş boşaltması (R-9):** Açılışta `RedisStreamDrainer`, Redis Stream'de kalan logları (kendi
+    bekleyenleri, eski tüketicilerinkiler ve okunmamışlar) doğrudan PostgreSQL'e yazar, onaylar ve siler.
+    Stream boşalınca durur. Redis bağlantı dizesi yoksa atlanır; erişilemezse yeniden dener, açılışı ve
+    kabulü engellemez. Dead-letter stream'ine dokunulmaz. Redis'in tamamen kaldırılması ayrı bir CHANGE'tir.
 - `web/` → `Api`: yalnızca dışa açık HTTP sözleşmesi üzerinden; panelin veritabanına doğrudan
   erişimi yoktur.
 - **Log kaynakları (Spec 0017):** `/api/log-sources` panel oturumu ister ve önbelleğe alınmaz: `GET /` liste,
@@ -101,7 +120,7 @@ Teslim iki parçadır, tek depoda: **.NET 10 backend** (`src/`) ve **Next.js yö
 - **`tools/` (Spec 0006):** Üretim yayınına girmeyen geliştirme araçları. `tools/AIHub.DemoSeed`,
   Api gibi bir composition root'tur: Application ve Infrastructure'a bağlanır. Yalnızca komutta açıkça
   verilen `Development` ortamında ve yerel bir PostgreSQL'e yazar; bilerek launchSettings'i yoktur. Kayıtları `IngestLogHandler`'dan (doğrulama, maskeleme) geçirir;
-  alınma zamanını geriye tarihlemek için HTTP ve Redis'i atlayıp doğrudan depoya yazar.
+  alınma zamanını geriye tarihlemek için HTTP'yi ve kuyruğu atlayıp doğrudan depoya yazar; RabbitMQ ayarı istemez (Spec 0020).
 - **Sağlık denetimi (Spec 0005, ADR 0003):** Backend'deki ayrı bir `BackgroundService`
   (`HealthCheckWorker`) izlenen uygulamaların sağlık adreslerini 10 saniyede bir dener (Spec 0012; 0005'te
   30 sn). Worker 2 sn'de bir uyanır; iki denetim arası en az yarım aralıktır (5 sn). Backend'in
@@ -127,8 +146,8 @@ Teslim iki parçadır, tek depoda: **.NET 10 backend** (`src/`) ve **Next.js yö
     bilmez, geniş varsayar: dar ekranda kart hidrasyondan hemen sonra gelir.
   - Yük (Spec 0012, plan risk 2): 200 uygulamanın yarısı 5 sn zaman aşımındayken her uygulama her 10 sn'lik
     aralıkta bir kez denetlenir (`IzlemeTuruPerformansTestleri`).
-- **Kendi sağlık denetimi (Spec 0008):** Backend `/health` ile PostgreSQL ve Redis'i denetler: ikisi
-  paralel, her biri 2 sn ile sınırlı; bağlantı kurma ve kapatma dahil iş arka planda koşar, süre dolunca
+- **Kendi sağlık denetimi (Spec 0008):** Backend `/health` ile PostgreSQL'i ve RabbitMQ'yu denetler
+  (Spec 0020'den beri Redis yerine RabbitMQ; aracıda bir kanal açılıp kapatılır): ikisi paralel, her biri 2 sn ile sınırlı; bağlantı kurma ve kapatma dahil iş arka planda koşar, süre dolunca
   denetim beklemeden başarısız olur. Panel `/health` yalnızca kendisini bildirir.
   - Açılışta `SelfMonitoring:ApiHealthUrl` ve `SelfMonitoring:PanelHealthUrl` verilmişse bu adresler
     `AIHub.Api` ve `AIHub.Panel` olarak "Sistem" tarafından izlenen uygulamalara bir kez eklenir.
@@ -137,14 +156,15 @@ Teslim iki parçadır, tek depoda: **.NET 10 backend** (`src/`) ve **Next.js yö
   - Sınır: backend tamamen çökerse ya da PostgreSQL erişilemezse Down kaydedilemez ve gösterilemez
     (durum PostgreSQL'dedir); panel 0005'in "durum güncellenemedi" notunu gösterir. Tam çöküş için
     dışarıdan izleme ayrı bir iştir.
-- **RabbitMQ (Spec 0019):** Yalnızca altyapı ve yapılandırma; henüz kullanan bileşen yok, log ingestion
-  Redis Stream'de kalır.
-  - `RabbitMq` bölümü varsayılan kapalıdır (`Enabled`). Kapalıysa hiçbir şey doğrulanmaz ve kaydedilmez.
-    Açıksa ayarlar açılışta doğrulanır; geçersiz alan açılışı alan adıyla durdurur, şifre mesaja girmez.
-  - Geçerliyse `Infrastructure` `RabbitMQ.Client`'in `IConnectionFactory`'sini kaydeder. Açılışta bağlantı
-    açılmaz: aracı çalışmıyorken backend açılır. RabbitMQ `/health`'e girmez.
-  - İlk kullanan spec `Application`'da kendi arayüzünü tanımlar (ör. bir yayıncı). `Application` ve `Api`
-    RabbitMQ.Client tiplerini görmez (FD-2, FD-4).
+- **RabbitMQ (Spec 0019, Spec 0020):** Log kuyruğudur ve zorunludur.
+  - Kayıt iki yöntemle yapılır: `AddInfrastructure` (kalıcılık, güvenlik, izleme) ve yalnızca Api'nin
+    çağırdığı `AddLogIngestion` (kuyruk). Kuyruk kullanmayan araçlar (DemoSeed) RabbitMQ ayarı istemez.
+  - `AddLogIngestion` `RabbitMq` bölümü yoksa, `Enabled` false ise ya da bir alan geçersizse açılışı
+    "Log kabulü RabbitMQ gerektirir" diyerek durdurur; mesaj alan adını taşır, şifreyi taşımaz.
+  - Açılışta bağlantı açılmaz: aracı çalışmıyorken backend açılır, panel çalışır, `/health` sağlıksız
+    döner. Bağlantıların otomatik kurtarması kapalıdır; yeniden kurmayı yayıncı ve tüketici kendisi yapar.
+  - `Application` yalnızca `ILogQueue`'yu görür; `Application` ve `Api` RabbitMQ.Client tiplerini görmez
+    (FD-2, FD-4).
   - Yerel aracı depo kökündeki `compose.yaml` ile çalışır; portlar yalnızca loopback'e açılır, kimlik
     bilgileri depoya girmeyen `.env`'dedir (`web/README.md`).
 - **Panel BFF desenindedir:** Giriş (server action) ve backend çağrıları Next.js sunucusunda yürür

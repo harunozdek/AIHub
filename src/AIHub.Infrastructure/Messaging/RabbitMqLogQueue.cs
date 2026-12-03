@@ -18,6 +18,7 @@ namespace AIHub.Infrastructure.Messaging;
 /// </summary>
 internal sealed class RabbitMqLogQueue(
     RabbitMqConnection rabbit,
+    QueueDepthGuard depthGuard,
     IOptions<IngestionOptions> options,
     ILogger<RabbitMqLogQueue> logger) : ILogQueue
 {
@@ -31,6 +32,12 @@ internal sealed class RabbitMqLogQueue(
         IChannel? channel = null;
         try
         {
+            // Spec 0021, R-5: kuyruk sınırdaysa yayınlanmaz. Sebep, dolu/boş geçişinde guard tarafından loglanır.
+            if (await depthGuard.IsFullAsync(limit.Token).WaitAsync(limit.Token))
+            {
+                return Result<Guid>.Failure(IngestionErrors.QueueUnavailable);
+            }
+
             // WaitAsync: istemcinin iptali dinlemediği yerlerde de (askıdaki aracı) süre aşılmaz.
             channel = await rabbit.GetPublishChannelAsync(limit.Token).WaitAsync(limit.Token);
             await channel.BasicPublishAsync(

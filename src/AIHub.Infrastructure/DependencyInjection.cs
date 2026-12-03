@@ -112,6 +112,7 @@ public static class DependencyInjection
 
         services.AddSingleton<IConnectionFactory>(rabbitMq.CreateFactory(ingestion.PublishTimeout));
         services.AddSingleton<RabbitMqConnection>();
+        services.AddSingleton<QueueDepthGuard>();
         services.AddSingleton<ILogQueue, RabbitMqLogQueue>();
         if (ingestion.ConsumerEnabled)
         {

@@ -14,6 +14,7 @@ internal sealed class RabbitMqConnection(IConnectionFactory factory, IOptions<In
     private readonly SemaphoreSlim _gate = new(1, 1);
     private IConnection? _connection;
     private IChannel? _publishChannel;
+    private IChannel? _depthChannel;
     private volatile bool _disposed;
 
     /// <summary>Confirm izlemeli yayın kanalı; kuyruklar bildirilmiş olarak döner.</summary>
@@ -88,6 +89,45 @@ internal sealed class RabbitMqConnection(IConnectionFactory factory, IOptions<In
         await channel.CloseAsync(cancellationToken);
     }
 
+    /// <summary>
+    /// Kuyrukta bekleyen (henüz tüketiciye verilmemiş) mesaj sayısı (Spec 0021, R-5, E-1). Yayın kanalını meşgul
+    /// etmesin diye ayrı, confirm'siz bir kanal kullanılır; kanal hata alırsa atılır, bir sonraki çağrı yenisini açar.
+    /// </summary>
+    public async Task<uint> GetQueueDepthAsync(string queue, CancellationToken cancellationToken)
+    {
+        IChannel channel;
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            if (_depthChannel is not { IsOpen: true })
+            {
+                Discard(Interlocked.Exchange(ref _depthChannel, null));
+                var connection = await OpenConnectionAsync(cancellationToken);
+                _depthChannel = await connection.CreateChannelAsync(cancellationToken: cancellationToken);
+            }
+
+            channel = _depthChannel;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        try
+        {
+            return (await channel.QueueDeclarePassiveAsync(queue, cancellationToken)).MessageCount;
+        }
+        catch
+        {
+            if (Interlocked.CompareExchange(ref _depthChannel, null, channel) == channel)
+            {
+                Discard(channel);
+            }
+
+            throw;
+        }
+    }
+
     private async Task<IConnection> OpenConnectionAsync(CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -125,7 +165,7 @@ internal sealed class RabbitMqConnection(IConnectionFactory factory, IOptions<In
     public async ValueTask DisposeAsync()
     {
         _disposed = true;
-        IAsyncDisposable?[] resources = [Interlocked.Exchange(ref _publishChannel, null), Interlocked.Exchange(ref _connection, null)];
+        IAsyncDisposable?[] resources = [Interlocked.Exchange(ref _publishChannel, null), Interlocked.Exchange(ref _depthChannel, null), Interlocked.Exchange(ref _connection, null)];
         foreach (var resource in resources)
         {
             if (resource is null)

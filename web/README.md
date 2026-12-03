@@ -93,6 +93,25 @@ dotnet user-secrets remove "RabbitMq:Enabled"   # Spec 0019'dan kalan "true" art
   yeniden başlatılmadan log kabul eder; tüketici kendisi yeniden bağlanır.
 - Gönderim 2 sn içinde kuyruğa alınamazsa 503 döner (`Ingestion:PublishTimeout`).
 
+**Toplu yazma ve kuyruk sınırı (Spec 0021).** Loglar kuyruktan partiler hâlinde okunur ve her parti tek bir
+veritabanı işleminde yazılır. Ayarlar `Ingestion` bölümündedir ve hepsi isteğe bağlıdır:
+
+| Ayar | Varsayılan | Anlamı |
+|---|---|---|
+| `Ingestion:BatchSize` | 200 | Bir partideki en fazla log |
+| `Ingestion:BatchMaxWait` | `00:00:00.250` | Az log geldiğinde partinin ilk logundan sonra en çok bu kadar beklenir |
+| `Ingestion:PrefetchCount` | 400 | Tüketicinin onaysız elinde tutabileceği mesaj; en az `BatchSize` olmalı |
+| `Ingestion:MaxQueueLength` | 1000000 | Kuyrukta bekleyen log bu sayıya ulaşınca yeni gönderimler 503 alır |
+
+- Sıfır ya da negatif bir değer, ya da `BatchSize`'dan küçük `PrefetchCount`, API'nin açılışını alanın adını söyleyen
+  bir hatayla durdurur.
+- Sınıra ulaşıldığında API loga bir kez "Log kuyruğu üst sınıra ulaştı" yazar. Kuyruktaki loglar silinmez;
+  tüketici yazdıkça kuyruk sınırın altına iner, gönderimler kendiliğinden yeniden kabul edilir ("üst sınırın altına
+  indi" satırı). Sınır yaklaşıktır: en çok 100 ms içinde gelen gönderimler kadar aşılabilir.
+- Sınırı değiştirmek için `Ingestion:MaxQueueLength`'i (ör. `appsettings.Development.json`'da ya da
+  `Ingestion__MaxQueueLength` ortam değişkeniyle) ayarlayıp API'yi yeniden başlatmak yeterlidir; kuyruğa
+  dokunmak gerekmez.
+
 **Kuyrukları izleme ve ölü mesajlar.** Yönetim arayüzünde *Queues and Streams* sekmesinde:
 - `aihub.logs`: bekleyen loglar (*Ready*) ve tüketicide onay bekleyenler (*Unacked*).
 - `aihub.logs.dead`: okunamayan ya da veritabanının kalıcı olarak reddettiği mesajlar. Sebep

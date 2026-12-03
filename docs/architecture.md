@@ -41,10 +41,32 @@ Teslim iki parçadır, tek depoda: **.NET 10 backend** (`src/`) ve **Next.js yö
   - Bağlantı, yayın ve onay `Ingestion:PublishTimeout` (varsayılan 2 sn) içinde bitmezse ya da aracı
     reddederse gönderim 503 alır. Yayıncı ve sağlık denetimi tek bir bağlantıyı paylaşır. Bağlantı ilk
     kullanımda kurulur; kopan bağlantı ya da kanal bir sonraki gönderimde yeniden kurulur.
-  - Tüketici el ile onaylar (`PrefetchCount`, varsayılan 50). Onay yalnızca depo yazımından sonra verilir.
-    - Geçici depo hatasında mesaj onaylanmadan elde tutulur ve artan aralıkla yeniden denenir.
-    - Okunamayan mesaj ya da SQLSTATE 22 önce ölü mesaj kuyruğuna onaylı olarak yayınlanır
-      (`x-aihub-reason` başlığıyla), sonra onaylanır.
+  - Tüketici partiler hâlinde okur ve el ile onaylar (Spec 0021; `PrefetchCount` varsayılan 400, en az
+    `BatchSize`).
+    - Teslim geri çağrısı mesajı yalnızca oturumun iç kuyruğuna koyar. Kanalı (yayın, ack) yalnızca parti döngüsü
+      kullanır.
+    - Parti `BatchSize` (varsayılan 200) loga ulaşınca ya da ilk mesajından `BatchMaxWait` (varsayılan 250 ms)
+      geçince işlenir.
+    - Partinin geçerli kayıtları tek bir SQL deyimiyle (`INSERT … SELECT FROM unnest(…) ON CONFLICT DO NOTHING`)
+      tek işlemde yazılır. Ardından parti, son teslim etiketiyle tek bir toplu ack (`multiple`) ile onaylanır.
+    - Geçici depo hatasında parti onaylanmadan elde tutulur ve bütünüyle artan aralıkla yeniden denenir.
+    - Kalıcı veri hatasında (SQLSTATE 22) hangi kaydın bozuk olduğu bilinmez: parti tek tek, her kayıt kendi
+      işleminde yazılır. Yalnızca reddedilen kayıt ölü mesaj kuyruğuna gider.
+    - Okunamayan mesaj ve reddedilen kayıt, partinin ack'inden önce ölü mesaj kuyruğuna onaylı olarak
+      yayınlanır (`x-aihub-reason` başlığıyla).
+    - Oturum kırılınca ya da kapanışta yarım parti onaylanmaz; aracıda kuyruğa döner.
+  - **Kuyruk üst sınırı (Spec 0021, R-5):** `Ingestion:MaxQueueLength` (varsayılan 1.000.000).
+    - Sınırı uygulama uygular (`QueueDepthGuard`; plan 0021 risk 1): yayından önce kuyrukta bekleyen (tüketiciye
+      verilmemiş) mesaj sayısı ayrı bir kanaldan pasif bildirimle okunur ve `QueueDepthCacheTtl` (100 ms) boyunca
+      önbellekte tutulur.
+    - Sayı sınırdaysa gönderim 503 alır, kuyruktaki loglar silinmez. Sınır yaklaşıktır: en çok önbellek süresi
+      içinde gelenler kadar aşılabilir.
+    - Kuyruk argümanı (`x-max-length`) bilerek kullanılmadı: argümanlar değiştirilemez, sınır her değiştiğinde
+      kuyruğun silinmesi gerekirdi.
+    - Sebep yalnızca dolu/boş geçişlerinde loglanır. Derinlik okunamazsa sınır o gönderimde uygulanmaz; aracı
+      erişilemezse yayın zaten 503 alır.
+  - Ölçüm (AC-8, `IngestionYukTestleri`): 10 sn boyunca 1.000 log/sn'de kabul p95'i yerel makinede tek haneli ms,
+    10.000 log son yanıtla birlikte DB'de. Eşikler: p95 < 200 ms, son yanıttan sonra 10 sn içinde tümü.
     - Kanal ya da bağlantı kapanınca tüketici artan aralıkla yeniden bağlanır; onaylanmamış mesajlar
       aracıda kuyruğa döner.
     - Teslim en az bir kezdir. Depo log kimliğiyle idempotenttir; yazım sırası garanti edilmez.

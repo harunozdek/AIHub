@@ -16,24 +16,25 @@
   (`[fast]` etiketlenmez; e2e asla iç döngüde koşmaz).
 - Test adı davranışı anlatır, uygulamayı değil.
 
-### Dış sistemler: PostgreSQL, Redis, AI sağlayıcısı
+### Dış sistemler: PostgreSQL, RabbitMQ, Redis, AI sağlayıcısı
 - **AI sağlayıcısı:** `./scripts/check` **hiçbir zaman** gerçek bir AI sağlayıcısına çağrı yapmaz.
   Testler `IAiAnalysisService`'in sahte (fake) uygulamasını kullanır. Gerçek çağrı hem para harcar
   hem determinizm kuralını ihlal eder — ağ kaynaklı kırmızı test, kodun hatası değildir.
-- **PostgreSQL ve Redis:** entegrasyon testleri gerçek bir veritabanı ve Redis'e ihtiyaç duyar;
+- **PostgreSQL, RabbitMQ ve Redis:** entegrasyon testleri gerçek bir veritabanına, aracıya (Spec 0020) ve Redis'e
+  (yalnızca geçiş boşaltması testleri) ihtiyaç duyar;
   bunlar test fixture'ı tarafından konteyner olarak ayağa kaldırılır. **Yaşam döngüsü sahibi tek
   bir bileşendir:** fixture konteyneri başlatır ve **hata ve timeout dahil** aynı adımın içinde
   durdurur (Resource hygiene, kural 1 ve 4). Bu adımlar tam profile aittir.
 - **Veri hijyeni (kural 5):** her koşu taze bir şema/veritabanı ile başlar; bir koşunun yazdığı
-  satır, stream girdisi veya dosya bir sonraki koşuya geçmez.
+  satır, kuyruk mesajı, stream girdisi veya dosya bir sonraki koşuya geçmez.
 
 ### App-under-test sahipliği
 Playwright adımı backend'i ve `web/`i kendisi başlatır ve kendisi durdurur; bu adımın dışında
 hiçbir yerde uygulama ayağa kaldırılmaz. `next dev`, `dotnet watch` ve benzeri etkileşimli modlar
 `scripts/check`'e asla girmez (kural 4).
 
-- **Tek sahip `web/e2e/global-setup.ts` ve `global-teardown.ts`'tir.** Setup PostgreSQL 17,
-  ve Redis 7'yi testcontainers-node ile, backend'i derlenmiş dll'den (tek süreç, alt süreç
+- **Tek sahip `web/e2e/global-setup.ts` ve `global-teardown.ts`'tir.** Setup PostgreSQL 17
+  ve RabbitMQ 4'ü (Spec 0020) testcontainers-node ile, backend'i derlenmiş dll'den (tek süreç, alt süreç
   bırakmaz; ilk yönetici hesabı ayarlı) ve paneli `next start` ile boş portlarda başlatır. Herhangi bir adım başarısız olursa başlatılan her şeyi kendisi durdurur;
   teardown kalanı durdurur.
 - **Giriş AIHub'ın kendi hesaplarıyladır (ADR 0002).** e2e panelin giriş formunu, açılışta

@@ -1,65 +1,94 @@
-using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using AIHub.Api.Tests.Altyapi;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using RabbitMQ.Client;
 
 namespace AIHub.Api.Tests;
 
-// Spec 0019 — RabbitMQ'nun uygulamanın açılışına etkisi: bölüm yokken (AC-6) ve ayarlar geçerli ama aracı
-// çalışmıyorken (AC-9) uygulama açılır, /health sağlıklı döner, loglarda şifre geçmez. Aracı, dinlemeyen bir
-// loopback portuyla temsil edilir; RabbitMQ konteyneri gerekmez.
+// RabbitMQ'nun uygulamanın açılışına etkisi.
+// - Spec 0020 AC-8 (Spec 0019 AC-6/AC-7'nin yerine): ayar bölümü yokken ya da kapalıyken açılış durur.
+// - Spec 0019 AC-9 / Spec 0020 AC-7: ayarlar geçerli ama aracı çalışmıyorken uygulama açılır, panel çalışır,
+//   /health sağlıksız döner ve loglarda şifre geçmez. Aracı, dinlemeyen bir loopback portuyla temsil edilir.
 [Trait("Category", "Integration")]
 [Collection(IngestionCollection.Name)]
 public sealed class RabbitMqAcilisTestleri(ContainerFixture containers)
 {
-    private const string Sifre = "acilis-sifresi-0019";
+    private const string Sifre = "acilis-sifresi-0020";
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task AC6_Bolum_yokken_uygulama_acilir_ve_saglik_saglikli()
+    public async Task AC8_Bolum_yokken_uygulama_acilmaz_ve_rabbitmq_gerektigini_soyler()
     {
-        await using var factory = new AIHubFactory(containers) { ConsumerEnabled = false };
+        await using var factory = new AIHubFactory(containers) { ConsumerEnabled = false, RabbitMqSettings = new Dictionary<string, string?>() };
 
-        var yanit = await factory.CreateClient().GetAsync("/health", Ct);
+        var hata = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
 
-        Assert.Equal(HttpStatusCode.OK, yanit.StatusCode);
-        Assert.Equal("Healthy", await yanit.Content.ReadAsStringAsync(Ct));
-        Assert.Null(factory.Services.GetService<IConnectionFactory>());
+        Assert.Contains("Log kabulü RabbitMQ gerektirir", TumMesajlar(hata));
     }
 
     [Fact]
-    public async Task AC9_Araci_yokken_uygulama_acilir_saglik_saglikli_ve_loglarda_sifre_yok()
+    public async Task AC8_Kapaliyken_uygulama_acilmaz_ve_sifre_mesajda_yok()
+    {
+        var ayarlar = new Dictionary<string, string?>(containers.RabbitMqAyarlari())
+        {
+            ["RabbitMq:Enabled"] = "false",
+            ["RabbitMq:Password"] = Sifre,
+        };
+        await using var factory = new AIHubFactory(containers) { ConsumerEnabled = false, RabbitMqSettings = ayarlar };
+
+        var hata = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+
+        var mesaj = TumMesajlar(hata);
+        Assert.Contains("Log kabulü RabbitMQ gerektirir", mesaj);
+        Assert.Contains("RabbitMq:Enabled", mesaj);
+        Assert.DoesNotContain(Sifre, mesaj);
+    }
+
+    [Fact]
+    public async Task AC7_Araci_yokken_uygulama_acilir_panel_calisir_saglik_saglıksiz_ve_loglarda_sifre_yok()
     {
         var kayitlar = new BellekLogSaglayici();
         await using var temel = new AIHubFactory(containers)
         {
-            ConsumerEnabled = false,
+            RabbitMqSettings = new Dictionary<string, string?>
+            {
+                ["RabbitMq:Host"] = "127.0.0.1",
+                ["RabbitMq:Port"] = BosPort().ToString(),
+                ["RabbitMq:UserName"] = "acilis-kullanici",
+                ["RabbitMq:Password"] = Sifre,
+            },
             TestServices = s => s.AddSingleton<ILoggerProvider>(kayitlar),
         };
         await using var factory = temel.WithWebHostBuilder(b =>
-        {
-            b.UseSetting("RabbitMq:Enabled", "true");
-            b.UseSetting("RabbitMq:Host", "127.0.0.1");
-            b.UseSetting("RabbitMq:Port", BosPort().ToString());
-            b.UseSetting("RabbitMq:UserName", "acilis-kullanici");
-            b.UseSetting("RabbitMq:Password", Sifre);
             // Yakalayıcı her seviyeyi görür: yapılandırmadaki "Default: Information" kuralı yalnızca öteki
-            // sağlayıcılara uygulanır; sağlayıcıya özel kural önce gelir (Review 1, F-4).
-            b.ConfigureLogging(l => l.AddFilter<BellekLogSaglayici>(null, LogLevel.Trace));
-        });
+            // sağlayıcılara uygulanır; sağlayıcıya özel kural önce gelir (0019 Review 1, F-4).
+            b.ConfigureLogging(l => l.AddFilter<BellekLogSaglayici>(null, LogLevel.Trace)));
 
-        var yanit = await factory.CreateClient().GetAsync("/health", Ct);
+        var saglik = await factory.CreateClient().GetAsync("/health", Ct);
+        var panel = await temel.PanelIstemcisi().GetAsync("/api/panel/services", Ct);
 
-        Assert.Equal(HttpStatusCode.OK, yanit.StatusCode);
-        Assert.Equal("Healthy", await yanit.Content.ReadAsStringAsync(Ct));
-        Assert.NotNull(factory.Services.GetService<IConnectionFactory>());
-        Assert.Contains(kayitlar.Satirlar, s => s.StartsWith("Debug ", StringComparison.Ordinal) || s.StartsWith("Trace ", StringComparison.Ordinal));
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, saglik.StatusCode);
+        Assert.Equal("Unhealthy", await saglik.Content.ReadAsStringAsync(Ct));
+        Assert.Equal(HttpStatusCode.OK, panel.StatusCode);
+        // Tüketici aracıya bağlanmayı denedi ve başarısızlığı logladı; hiçbir satırda şifre yok (R-11).
+        Assert.True(await TestVerisi.BekleAsync(
+            () => Task.FromResult(kayitlar.Satirlar.Any(s => s.Contains("RabbitMQ kuyruğu okunamıyor", StringComparison.Ordinal))),
+            TimeSpan.FromSeconds(10)));
         Assert.DoesNotContain(kayitlar.Satirlar, s => s.Contains(Sifre, StringComparison.Ordinal));
+    }
+
+    private static string TumMesajlar(Exception hata)
+    {
+        var mesajlar = new List<string>();
+        for (Exception? e = hata; e is not null; e = e.InnerException)
+        {
+            mesajlar.Add(e.Message);
+        }
+
+        return string.Join(" | ", mesajlar);
     }
 
     /// <summary>Kimsenin dinlemediği bir loopback portu: aracı çalışmıyormuş gibi.</summary>
@@ -68,27 +97,5 @@ public sealed class RabbitMqAcilisTestleri(ContainerFixture containers)
         using var dinleyici = new TcpListener(IPAddress.Loopback, 0);
         dinleyici.Start();
         return ((IPEndPoint)dinleyici.LocalEndpoint).Port;
-    }
-
-    private sealed class BellekLogSaglayici : ILoggerProvider
-    {
-        public ConcurrentQueue<string> Satirlar { get; } = new();
-
-        public ILogger CreateLogger(string categoryName) => new Kaydedici(this, categoryName);
-
-        public void Dispose()
-        {
-        }
-
-        private sealed class Kaydedici(BellekLogSaglayici saglayici, string kategori) : ILogger
-        {
-            public IDisposable? BeginScope<TState>(TState state)
-                where TState : notnull => null;
-
-            public bool IsEnabled(LogLevel logLevel) => true;
-
-            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-                saglayici.Satirlar.Enqueue($"{logLevel} {kategori} {formatter(state, exception)} {exception}");
-        }
     }
 }

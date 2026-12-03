@@ -11,19 +11,20 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using RabbitMQ.Client;
-using StackExchange.Redis;
 
 namespace AIHub.Infrastructure;
 
 public static class DependencyInjection
 {
+    /// <summary>
+    /// Kalıcılık, güvenlik, izleme ve PostgreSQL sağlık denetimi. Log kuyruğu burada değil, yalnızca Api'nin çağırdığı
+    /// <see cref="AddLogIngestion"/>'dadır: kuyruk kullanmayan araçlar (ör. DemoSeed) RabbitMQ ayarı istemez (plan 0020, risk 8).
+    /// </summary>
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         // Bağlantı dizeleri depoda değil: geliştirmede user-secrets, üretimde ortam değişkeni (docs/security.md).
         var postgres = configuration.GetConnectionString("Postgres")
             ?? throw new InvalidOperationException("ConnectionStrings:Postgres yapılandırılmamış.");
-        var redisConnection = configuration.GetConnectionString("Redis")
-            ?? throw new InvalidOperationException("ConnectionStrings:Redis yapılandırılmamış.");
 
         // Fabrika: anahtar sorgusu kendi kısa ömürlü bağlamını kullanır (ApiKeyStore). Bağlamın kendisi de
         // scoped olarak kayıtlı kalır (repository).
@@ -39,23 +40,8 @@ public static class DependencyInjection
         services.Configure<PasswordHashOptions>(configuration.GetSection(PasswordHashOptions.SectionName));
         services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
 
+        // Anahtar sorgusunun süresi de bu bölümdedir (ApiKeyStore).
         services.Configure<IngestionOptions>(configuration.GetSection(IngestionOptions.SectionName));
-        services.AddSingleton<IConnectionMultiplexer>(_ =>
-        {
-            var redisOptions = ConfigurationOptions.Parse(redisConnection);
-            redisOptions.AbortOnConnectFail = false;
-            // Redis yokken komutlar kuyrukta bekletilmez, hemen başarısız olur: gönderen servis 503 alır
-            // ve kendisi yeniden dener (Spec 0001, R-8). Bekletmek, kabul yanıtını geciktirirdi.
-            redisOptions.BacklogPolicy = BacklogPolicy.FailFast;
-            return ConnectionMultiplexer.Connect(redisOptions);
-        });
-        services.AddSingleton<ILogQueue, RedisLogQueue>();
-
-        var ingestion = configuration.GetSection(IngestionOptions.SectionName).Get<IngestionOptions>() ?? new IngestionOptions();
-        if (ingestion.ConsumerEnabled)
-        {
-            services.AddHostedService<LogStreamConsumer>();
-        }
 
         // Sağlık denetimi (Spec 0005, ADR 0003): probe tek bir HttpClient taşır, worker yapılandırmayla kapatılabilir.
         services.Configure<MonitoringOptions>(configuration.GetSection(MonitoringOptions.SectionName));
@@ -81,48 +67,59 @@ public static class DependencyInjection
             services.AddHostedService<KeyUsageFlusher>();
         }
 
-        AddRabbitMq(services, configuration);
-
-        // Backend'in sağlık adresi (Spec 0008, R-1): iki denetim paralel koşar, her biri kendi süresiyle sınırlı.
+        // Backend'in sağlık adresi (Spec 0008, R-1): denetimler paralel koşar, her biri kendi süresiyle sınırlı.
         services.AddHealthChecks()
-            .AddCheck<PostgresHealthCheck>("postgres", timeout: BagimlilikDenetimleri.Timeout)
-            .AddCheck<RedisHealthCheck>("redis", timeout: BagimlilikDenetimleri.Timeout);
+            .AddCheck<PostgresHealthCheck>("postgres", timeout: BagimlilikDenetimleri.Timeout);
 
         return services;
     }
 
     /// <summary>
-    /// RabbitMQ (Spec 0019): kapalıysa hiçbir şey yapmaz; açıksa ayarları doğrular ve bağlantı fabrikasını kaydeder.
-    /// Açılışta bağlantı açılmaz — aracı çalışmıyorken backend açılır ve /health etkilenmez (R-8). Henüz kullanan
-    /// bileşen yok; ilk kullanan spec Application'da kendi arayüzünü tanımlar (plan 0019, risk 3).
+    /// Log kuyruğu (Spec 0020, ADR 0004): RabbitMQ zorunludur. Ayar bölümü yoksa, kapalıysa ya da bir alanı geçersizse
+    /// açılış durur (R-8); mesaj yalnızca alan adlarını taşır, şifreyi taşımaz (R-11). Açılışta aracıya bağlanılmaz:
+    /// aracı kapalıyken backend açılır (R-6), bağlantı ilk kullanımda kurulur.
     /// </summary>
-    private static void AddRabbitMq(IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddLogIngestion(this IServiceCollection services, IConfiguration configuration)
     {
-        // Önce yalnızca anahtar okunur: kapalıyken bölüm bağlanmaz, çevrilemeyen bir değer (ör. Port "abc") de
-        // açılışı durdurmaz (R-6, AC-7; Review 1, F-2).
-        if (!configuration.GetValue<bool>($"{RabbitMqOptions.SectionName}:Enabled"))
+        const string Required = "Log kabulü RabbitMQ gerektirir (Spec 0020)";
+        var section = configuration.GetSection(RabbitMqOptions.SectionName);
+        if (!section.Exists())
         {
-            return;
+            throw new InvalidOperationException($"{Required}: {RabbitMqOptions.SectionName} ayar bölümü yapılandırılmamış.");
         }
 
-        var rabbitMq = configuration.GetSection(RabbitMqOptions.SectionName).Get<RabbitMqOptions>()!;
+        // Önce yalnızca anahtar okunur: kapalıyken çevrilemeyen bir değer (ör. Port "abc") asıl hatayı gizlemez.
+        if (!configuration.GetValue($"{RabbitMqOptions.SectionName}:Enabled", true))
+        {
+            throw new InvalidOperationException($"{Required}: {RabbitMqOptions.SectionName}:Enabled false olamaz.");
+        }
 
+        var rabbitMq = section.Get<RabbitMqOptions>()!;
         var invalid = rabbitMq.InvalidFields();
         if (invalid.Count > 0)
         {
-            // Geçersiz ayar geliştirici hatasıdır, gizlenmez (R-7, E-3). Mesaj yalnızca alan adlarını taşır.
-            throw new InvalidOperationException($"RabbitMq yapılandırması geçersiz: {string.Join(", ", invalid)}.");
+            // Geçersiz ayar geliştirici hatasıdır, gizlenmez (Spec 0019 R-7). Mesaj yalnızca alan adlarını taşır.
+            throw new InvalidOperationException($"{Required}; {RabbitMqOptions.SectionName} yapılandırması geçersiz: {string.Join(", ", invalid)}.");
         }
 
-        services.AddSingleton<IConnectionFactory>(new ConnectionFactory
+        var ingestion = configuration.GetSection(IngestionOptions.SectionName).Get<IngestionOptions>() ?? new IngestionOptions();
+        services.AddSingleton<IConnectionFactory>(rabbitMq.CreateFactory(ingestion.PublishTimeout));
+        services.AddSingleton<RabbitMqConnection>();
+        services.AddSingleton<ILogQueue, RabbitMqLogQueue>();
+        if (ingestion.ConsumerEnabled)
         {
-            HostName = rabbitMq.Host,
-            Port = rabbitMq.Port,
-            VirtualHost = rabbitMq.VirtualHost,
-            UserName = rabbitMq.UserName,
-            Password = rabbitMq.Password,
-            ClientProvidedName = "AIHub.Api",
-        });
+            services.AddHostedService<RabbitMqLogConsumer>();
+        }
+
+        if (ingestion.RedisDrainEnabled)
+        {
+            services.AddHostedService<RedisStreamDrainer>();
+        }
+
+        services.AddHealthChecks()
+            .AddCheck<RabbitMqHealthCheck>("rabbitmq", timeout: BagimlilikDenetimleri.Timeout);
+
+        return services;
     }
 
     /// <summary>Migration'ları uygular. Yalnızca yapılandırma açıkça istediğinde çağrılır.</summary>

@@ -6,7 +6,7 @@
 ## Secrets
 - Secrets never enter the repo, specs, prompts, or chat. `.env` is gitignored; provide `.env.example`.
 - Agents never print secret values, even when debugging.
-- PostgreSQL/Redis bağlantı dizeleri ve AI sağlayıcı anahtarları: geliştirmede
+- PostgreSQL/Redis bağlantı dizeleri, RabbitMQ kullanıcı adı ve şifresi (Spec 0020'den beri zorunlu) ve AI sağlayıcı anahtarları: geliştirmede
   `dotnet user-secrets` (depo dışında, kazara commit edilemez), üretimde ortam değişkeni veya bir
   secret store. `web/` tarafında yalnızca `NEXT_PUBLIC_` önekli değerler tarayıcıya gider — bir
   sır asla bu önekle tanımlanmaz.
@@ -100,7 +100,7 @@ istek sahteciliği (SSRF) yüzeyidir. Sınırlar:
     adresleri yoklayabilir; başarısızlık nedeni bir adresin açık olup olmadığını belli eder.
   - İki kullanıcı aynı uygulamayı aynı anda düzenlerse son kaydeden kazanır.
   - Backend'in `/health` adresi girişsizdir ve hız sınırı yoktur (Spec 0008). Her istek PostgreSQL'e
-    yeni bir bağlantı açar ve Redis'e PING gönderir. Ana bağlantı havuzunu kullanmaz. Bağlantı açma ve
+    yeni bir bağlantı açar ve RabbitMQ'nun paylaşılan bağlantısında bir kanal açıp kapatır (Spec 0020). Ana bağlantı havuzunu kullanmaz. Bağlantı açma ve
     sorgu ayrı ayrı 2 sn ile sınırlıdır: PostgreSQL yanıt vermezken bağlantı 2 sn'de bırakılır, bağlantı
     açıldıktan hemen sonra askıya alınırsa ~4 sn'ye kadar tutulabilir (review 1, F-5/F-6; review 3, F-1).
     Havuz olmadığı için eşzamanlı bağlantıya istemci tarafında üst sınır yoktur: PostgreSQL arızalıyken sık

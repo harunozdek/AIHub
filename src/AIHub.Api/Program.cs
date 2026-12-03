@@ -24,6 +24,7 @@ builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddLogIngestion(builder.Configuration);
 
 // İmza anahtarı sırdır; eksik veya kısaysa uygulama açılışta durur (Spec 0004, AC-6; docs/security.md).
 builder.Services.Configure<PanelTokenOptions>(builder.Configuration.GetSection(PanelTokenOptions.SectionName));

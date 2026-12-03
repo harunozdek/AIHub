@@ -1,9 +1,9 @@
+using AIHub.Infrastructure.Messaging;
 using AIHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Npgsql;
-using StackExchange.Redis;
 
 namespace AIHub.Infrastructure.Health;
 
@@ -19,7 +19,7 @@ public static class BagimlilikDenetimleri
     /// <summary>
     /// Denetimin bütün işi — bağlantının kurulması ve kapatılması dahil — arka planda koşar; süre dolunca denetim
     /// beklemeden başarısız olur. Sürücülerin iptali dinlemediği yerler (ör. el sıkışmada bekleyen sunucu, bağlam
-    /// kapatılırken açılmakta olan bağlantı, ilk Redis bağlantısının eşzamanlı kurulması) yanıtı geciktirmez.
+    /// kapatılırken açılmakta olan bağlantı, ilk RabbitMQ bağlantısının kurulması) yanıtı geciktirmez.
     /// </summary>
     internal static async Task<HealthCheckResult> SinirliAsync(Func<CancellationToken, Task> denetim, CancellationToken cancellationToken)
     {
@@ -61,11 +61,12 @@ internal sealed class PostgresHealthCheck(IDbContextFactory<AIHubDbContext> cont
     }
 }
 
-/// <summary>Kuyruğa (Redis) PING gönderir. Bağlantı ilk kullanımda kurulur; bu da süreye dahildir.</summary>
-internal sealed class RedisHealthCheck(IServiceProvider services) : IHealthCheck
+/// <summary>
+/// Log kuyruğunu (RabbitMQ, Spec 0020 R-7) denetler: paylaşılan bağlantı üzerinde bir kanal açıp kapatır. Bağlantı
+/// ilk kullanımda kurulur; bu da süreye dahildir. Duraklamış bir aracıda kanal açılışı yanıt almaz ve süre dolar.
+/// </summary>
+internal sealed class RabbitMqHealthCheck(RabbitMqConnection rabbit) : IHealthCheck
 {
     public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default) =>
-        BagimlilikDenetimleri.SinirliAsync(
-            _ => services.GetRequiredService<IConnectionMultiplexer>().GetDatabase().PingAsync(),
-            cancellationToken);
+        BagimlilikDenetimleri.SinirliAsync(rabbit.CheckAsync, cancellationToken);
 }

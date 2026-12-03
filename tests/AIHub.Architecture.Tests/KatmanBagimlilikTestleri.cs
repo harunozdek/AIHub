@@ -48,9 +48,10 @@ public class KatmanBagimlilikTestleri
     {
         var referanslar = Referanslar("AIHub.Api");
 
-        // Api kuyruk, depo veya maskeleme kararını kendisi vermez: Redis'e doğrudan dokunmaz ve
+        // Api kuyruk, depo veya maskeleme kararını kendisi vermez: kuyruğa (RabbitMQ, Spec 0020) ya da Redis'e doğrudan dokunmaz ve
         // Domain'in maskeleme türlerini kullanmaz — bunlar Application'ın işidir.
         Assert.DoesNotContain("StackExchange.Redis", referanslar);
+        Assert.DoesNotContain("RabbitMQ.Client", referanslar);
         var maskelemeKullananTurler = Assembly.Load("AIHub.Api").GetTypes()
             .Where(t => t.GetFields(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
                 .Any(f => f.FieldType.Namespace == "AIHub.Domain.Masking"))

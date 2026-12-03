@@ -3,7 +3,10 @@ using AIHub.Domain.Logs;
 
 namespace AIHub.Infrastructure.Queue;
 
-/// <summary>Stream girdisindeki kaydın tel biçimi. İçerik kuyruğa girmeden önce maskelenmiştir.</summary>
+/// <summary>
+/// Kuyruk mesajının tel biçimi: RabbitMQ mesaj gövdesi ve geçiş boşaltmasındaki Redis Stream girdisi (Spec 0020) aynı
+/// JSON'u taşır. İçerik kuyruğa girmeden önce maskelenmiştir.
+/// </summary>
 internal sealed record QueuedLogEntry(
     Guid Id,
     string ServiceName,

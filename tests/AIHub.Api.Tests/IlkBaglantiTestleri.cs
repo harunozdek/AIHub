@@ -21,7 +21,7 @@ using Npgsql;
 namespace AIHub.Api.Tests;
 
 // Spec 0018: ilk bağlantı kaydı ve son log alınma.
-// - Her test kendi boş veritabanında ve kendi Redis stream'inde çalışır: AIHub.Api'nin bağlantı kayıtları başka
+// - Her test kendi boş veritabanında ve kendi kuyruğunda çalışır (Spec 0020): AIHub.Api'nin bağlantı kayıtları başka
 //   testlerle karışmaz ve başka bir testin tüketicisi bu testin kayıtlarını almaz.
 // - Boşaltma elle yapılır (KeyUsage:Enabled=false): sonuçlar zamanlayıcıya bağlı değildir. Arka plan servisi aynı
 //   işleyiciyi çağırır.
@@ -49,7 +49,7 @@ public sealed class IlkBaglantiTestleri(ContainerFixture containers) : IAsyncLif
         }
     }
 
-    /// <summary>Uygulamayı bu testin veritabanı ve stream'iyle başlatır.</summary>
+    /// <summary>Uygulamayı bu testin veritabanı ve kuyruğuyla başlatır.</summary>
     private void Baslat(bool migrate)
     {
         var ek = Guid.NewGuid().ToString("N")[..8];
@@ -58,10 +58,9 @@ public sealed class IlkBaglantiTestleri(ContainerFixture containers) : IAsyncLif
             ConsumerEnabled = migrate,
             MigrateOnStartup = migrate,
             PostgresConnectionOverride = _baglanti,
+            QueueName = $"aihub.logs.ilk-baglanti-{ek}",
             Settings = new Dictionary<string, string?>
             {
-                ["Ingestion:StreamKey"] = $"aihub:logs:ilk-baglanti:{ek}",
-                ["Ingestion:DeadLetterStreamKey"] = $"aihub:logs:ilk-baglanti:{ek}:dead",
                 ["KeyUsage:Enabled"] = "false",
             },
         };

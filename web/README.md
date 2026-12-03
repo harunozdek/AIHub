@@ -8,7 +8,7 @@ ile yapılır (repo kökünden).
 ## Paneli yerelde çalıştırma
 
 Panel tek başına çalışmaz. Üç parça birlikte ayakta olmalıdır:
-1. PostgreSQL ve Redis.
+1. PostgreSQL ve RabbitMQ (Spec 0020'den beri log kuyruğu RabbitMQ'dur; Redis gerekmez).
 2. API.
 3. Panel.
 
@@ -23,12 +23,11 @@ Aşağıdaki adresler `web/.env.example` ve `src/AIHub.Api/Properties/launchSett
 
 API ve panel terminali bırakmaz. Her birini **ayrı bir terminalde, repo kökünden** başlatın.
 
-### 1. PostgreSQL ve Redis
+### 1. PostgreSQL
 
 ```bash
 docker run -d --name aihub-dev-pg -p 5432:5432 \
   -e POSTGRES_USER=aihub -e POSTGRES_PASSWORD=aihub-dev -e POSTGRES_DB=aihub postgres:17-alpine
-docker run -d --name aihub-dev-redis -p 6379:6379 redis:7-alpine
 ```
 
 5432'de zaten bir PostgreSQL çalışıyorsa iki seçeneğiniz var:
@@ -37,10 +36,11 @@ docker run -d --name aihub-dev-redis -p 6379:6379 redis:7-alpine
 
 İkisinde de bağlantı dizesini buna göre yazın.
 
-### RabbitMQ (isteğe bağlı, Spec 0019)
+### RabbitMQ (zorunlu, Spec 0019 ve Spec 0020)
 
-Backend'de RabbitMQ yalnızca yapılandırılmıştır; henüz onu kullanan bir özellik yoktur. Çalıştırmazsanız
-hiçbir şey bozulmaz: geliştirme ayarında RabbitMQ kapalıdır (`RabbitMq:Enabled=false`).
+Kabul edilen loglar RabbitMQ kuyruğuna (`aihub.logs`) yazılır ve oradan veritabanına aktarılır (ADR 0004).
+RabbitMQ ayarı olmadan API başlamaz. Aracı çalışmıyorsa API açılır ama log kabul etmez (503) ve `/health`
+sağlıksız döner.
 
 **Aracıyı başlatma.** Repo kökünden:
 
@@ -75,21 +75,39 @@ Yönetim portu varsayılan olarak 15672'dir; `.env`'de değiştirdiyseniz `RABBI
 yazın. Şifreyi tek tırnak içinde yazın. `.env`'i kabuğa `source` etmeyin: `$`, boşluk, `#` ya da tırnak içeren bir şifreyi
 kabuk Compose'dan farklı yorumlar.
 
-**Backend'de açma.** Sunucu, port ve sanal host `appsettings.Development.json`'dadır. Açma anahtarı,
-kullanıcı adı ve şifre sırdır ve user-secrets ile verilir. Backend `.env`'i okumaz; `.env`'deki
-değerleri buraya ayrıca yazın:
+**Backend ayarı.** Sunucu, port ve sanal host `appsettings.Development.json`'dadır. Kullanıcı adı ve
+şifre sırdır ve user-secrets ile verilir. Backend `.env`'i okumaz; `.env`'deki değerleri buraya ayrıca
+yazın:
 
 ```bash
 cd src/AIHub.Api
-dotnet user-secrets set "RabbitMq:Enabled" "true"
 dotnet user-secrets set "RabbitMq:UserName" "<.env'deki RABBITMQ_USER>"
 dotnet user-secrets set "RabbitMq:Password" "<.env'deki RABBITMQ_PASSWORD>"
+dotnet user-secrets remove "RabbitMq:Enabled"   # Spec 0019'dan kalan "true" artık gereksiz; "false" API'yi durdurur
 ```
 
-- RabbitMQ açıkken bir ayar geçersizse API başlamaz. Hata mesajı geçersiz alanın adını söyler
-  (boş sunucu, 1–65535 dışında port, boş kullanıcı adı ya da şifre).
-- Aracı çalışmıyorsa API yine açılır ve `/health` etkilenmez. Bağlantı ilk kullanımda kurulur.
-- Kapatmak için: `dotnet user-secrets remove "RabbitMq:Enabled"`.
+- Ayar bölümü yoksa, `RabbitMq:Enabled` false ise ya da bir alan geçersizse (boş sunucu, 1–65535 dışında
+  port, boş kullanıcı adı ya da şifre) API başlamaz. Hata mesajı "Log kabulü RabbitMQ gerektirir" der ve
+  alanın adını söyler; şifreyi yazmaz.
+- Aracı çalışmıyorsa API açılır; gönderimler 503 alır ve `/health` sağlıksız döner. Aracı geri gelince API
+  yeniden başlatılmadan log kabul eder; tüketici kendisi yeniden bağlanır.
+- Gönderim 2 sn içinde kuyruğa alınamazsa 503 döner (`Ingestion:PublishTimeout`).
+
+**Kuyrukları izleme ve ölü mesajlar.** Yönetim arayüzünde *Queues and Streams* sekmesinde:
+- `aihub.logs`: bekleyen loglar (*Ready*) ve tüketicide onay bekleyenler (*Unacked*).
+- `aihub.logs.dead`: okunamayan ya da veritabanının kalıcı olarak reddettiği mesajlar. Sebep
+  `x-aihub-reason` başlığındadır. Mesajı görmek için kuyruğu açıp *Get messages* bölümünde *Ack mode*
+  olarak "Nack message requeue true" seçin; böylece mesaj kuyrukta kalır. Ölü mesajlar kendiliğinden
+  yeniden işlenmez.
+- Kuyruk ayarları değişirse ve API `PRECONDITION_FAILED` hatası loglarsa eski kuyruğu yönetim arayüzünden
+  silin; API kuyruğu yeniden oluşturur. Silmeden önce içindeki mesajları kontrol edin.
+
+**Redis'ten geçiş (Spec 0020).** Eski sürümde kabul edilip Redis Stream'de kalmış loglar varsa
+`ConnectionStrings:Redis` user-secret'ını bir kez daha tutun: API açılışta bu logları veritabanına yazar
+ve Redis'ten siler. Stream boşalınca API Redis'e bir daha bakmaz; log satırı
+"Redis Stream boşaltması tamamlandı" der. Bundan sonra Redis bağlantı dizesini ve Redis container'ını
+kaldırabilirsiniz (`dotnet user-secrets remove "ConnectionStrings:Redis"`). Redis'teki dead-letter
+kayıtları (`aihub:logs:dead`) taşınmaz.
 
 ### 2. API (`http://localhost:5009`)
 
@@ -99,7 +117,6 @@ Bağlantı dizeleri, oturum token'ının imza anahtarı ve ilk yönetici hesabı
 ```bash
 cd src/AIHub.Api
 dotnet user-secrets set "ConnectionStrings:Postgres" "Host=localhost;Port=5432;Username=aihub;Password=aihub-dev;Database=aihub"
-dotnet user-secrets set "ConnectionStrings:Redis" "localhost:6379"
 dotnet user-secrets set "Auth:TokenSigningKey" "$(openssl rand -base64 48)"
 dotnet user-secrets set "Auth:BootstrapAdmin:UserName" "yonetici"
 dotnet user-secrets set "Auth:BootstrapAdmin:DisplayName" "Yönetici"
@@ -183,7 +200,7 @@ veritabanına örnek kayıtlar yükleyin (repo kökünden, API çalışırken ya
 dotnet run --project tools/AIHub.DemoSeed -- --environment Development
 ```
 
-- Araç API ile aynı user-secrets'ı (`ConnectionStrings:Postgres`, `ConnectionStrings:Redis`) okur;
+- Araç API ile aynı user-secrets'ı (`ConnectionStrings:Postgres`) okur; RabbitMQ ayarı istemez (Spec 0020);
   API anahtarı gerekmez.
 - 6 `demo-` servisinden, dört derecede, bir kısmı exception'lı 480 kayıt ekler. Alınma zamanları
   son 24 saate yayılır. Kayıtlar gerçek kayıtlarla aynı doğrulama ve maskeleme kurallarından geçer.

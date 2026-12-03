@@ -162,6 +162,32 @@ public sealed class RabbitMqKuyrukTestleri(ContainerFixture containers)
         Assert.DoesNotContain(await TestVerisi.KayitlariOkuAsync(containers, servis), k => k.Message == reddedilen);
     }
 
+    /// <summary>Review 1, F-1: kuyruk canlıyken silinirse aracı tüketiciyi iptal eder; tüketici yeniden kurulmalı (R-2).</summary>
+    [Fact]
+    public async Task Kuyruk_calisirken_silinirse_tuketici_yeniden_kurulur_ve_yazim_surer()
+    {
+        var servis = TestVerisi.YeniServisAdi();
+        var kuyruk = YeniKuyruk();
+        await using var factory = new AIHubFactory(containers) { QueueName = kuyruk };
+        var client = await factory.AnahtarliIstemciAsync(containers, servis);
+        Assert.Equal(HttpStatusCode.Accepted, (await client.GonderAsync(new { level = "Info", message = "once" })).StatusCode);
+        Assert.True(await TestVerisi.BekleAsync(async () => (await TestVerisi.KayitlariOkuAsync(containers, servis)).Count == 1, Kisa));
+
+        await using (var baglanti = await containers.RabbitMqBaglantisiAsync(Ct))
+        await using (var kanal = await baglanti.CreateChannelAsync(cancellationToken: Ct))
+        {
+            await kanal.QueueDeleteAsync(kuyruk, ifUnused: false, ifEmpty: false, cancellationToken: Ct);
+        }
+
+        // Yayıncı silinen kuyruğa ilk gönderimde 503 alabilir (mandatory return); sonraki gönderim kuyruğu yeniden bildirir.
+        Assert.True(
+            await TestVerisi.BekleAsync(async () => (await client.GonderAsync(new { level = "Info", message = "sonra" })).StatusCode == HttpStatusCode.Accepted, Kisa),
+            "Kuyruk silindikten sonra gönderim kabul edilmedi.");
+        Assert.True(
+            await TestVerisi.BekleAsync(async () => (await TestVerisi.KayitlariOkuAsync(containers, servis)).Any(k => k.Message == "sonra"), Kisa),
+            $"Kuyruk silindikten sonra tüketici yazmayı sürdürmedi. {await TestVerisi.KuyrukDurumuAsync(containers, kuyruk)}");
+    }
+
     [Fact]
     public async Task AC6_Araci_yanit_vermezse_yaklasik_2_sn_icinde_503_alir()
     {

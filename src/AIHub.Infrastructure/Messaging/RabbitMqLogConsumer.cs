@@ -63,6 +63,14 @@ internal sealed class RabbitMqLogConsumer(
         };
 
         var consumer = new AsyncEventingBasicConsumer(channel);
+        // Aracı tüketiciyi kanal açıkken de iptal edebilir (ör. kuyruk silinince basic.cancel). Kanal kapanmadığı
+        // için yalnızca kapanışı beklemek tüketimi sessizce durdururdu; tüketici yeniden kurulur (review 1, F-1).
+        consumer.UnregisteredAsync += (_, _) =>
+        {
+            logger.LogWarning("RabbitMQ tüketicisi aracı tarafından iptal edildi (ör. kuyruk silindi); yeniden kurulacak.");
+            broken.TrySetResult();
+            return Task.CompletedTask;
+        };
         consumer.ReceivedAsync += async (_, delivery) =>
         {
             try
@@ -83,7 +91,7 @@ internal sealed class RabbitMqLogConsumer(
 
         await channel.BasicConsumeAsync(_options.QueueName, autoAck: false, consumer, stoppingToken);
         await broken.Task.WaitAsync(stoppingToken);
-        logger.LogWarning("RabbitMQ kanalı kapandı ({Reason}); yeniden bağlanılacak.", channel.CloseReason?.ReplyText);
+        logger.LogWarning("RabbitMQ tüketim oturumu bitti ({Reason}); yeniden bağlanılacak.", channel.CloseReason?.ReplyText ?? "tüketici iptal edildi");
     }
 
     private async Task HandleAsync(IChannel channel, BasicDeliverEventArgs delivery, CancellationToken stoppingToken)

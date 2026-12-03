@@ -26,7 +26,7 @@ Bu terimler **kodda da aynı (İngilizce) biçimleriyle** geçer, böylece sözl
 
 ## Business rules
 
-- **BR-1:** `POST /api/logs` isteği doğrulandıktan sonra kayıt **Redis Stream**'e yazılır ve
+- **BR-1:** `POST /api/logs` isteği doğrulandıktan sonra kayıt **RabbitMQ** kuyruğuna yazılır (Spec 0020, ADR 0004) ve aracı onayladıktan sonra
   `202 Accepted` döner; PostgreSQL yazımı tüketicide gerçekleşir. İstek, veritabanı yazımını
   beklemez — log gönderen mikroservis AIHub yüzünden yavaşlamaz.
 - **BR-2:** Her LogEntry bir ServiceName ve bir LogLevel taşır; ikisi de boş olamaz. LogLevel dört
@@ -43,7 +43,7 @@ Bu terimler **kodda da aynı (İngilizce) biçimleriyle** geçer, böylece sözl
 
 - Bir LogEntry saklandıktan sonra **değişmez**: düzeltme yeni bir kayıt olur, mevcut kayıt
   güncellenmez. Log, olmuş bir olayın kaydıdır; geçmiş düzenlenmez.
-- Maskelenmemiş hassas veri hiçbir koşulda PostgreSQL'e veya Redis'e yazılmaz (BR-3).
+- Maskelenmemiş hassas veri hiçbir koşulda PostgreSQL'e, kuyruğa (RabbitMQ) veya Redis'e yazılmaz (BR-3).
 - RootCauseAnalysis'in yokluğu bir hata değildir: AI servisi erişilemez olsa bile LogEntry
   yazılır ve saklanır. Analiz, ingestion'ın ön koşulu değildir.
 - Terim ile kod aynı kelimeyi kullanır: yukarıdaki tablodaki bir terim koda farklı bir adla girmez.

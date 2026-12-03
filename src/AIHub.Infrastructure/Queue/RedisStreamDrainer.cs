@@ -31,11 +31,24 @@ internal sealed class RedisStreamDrainer(
             return;
         }
 
-        var redisOptions = ConfigurationOptions.Parse(connectionString);
-        redisOptions.AbortOnConnectFail = false;
-        redisOptions.BacklogPolicy = BacklogPolicy.FailFast;
+        // Geçici bir göç bileşeni backend'i düşürmemeli (R-9): BackgroundService'ten kaçan istisna host'u durdurur.
+        // Bozuk bağlantı dizesi yeniden denemeyle düzelmez; boşaltma hata kaydıyla atlanır (review 1, F-4).
+        ConnectionMultiplexer redis;
+        try
+        {
+            var redisOptions = ConfigurationOptions.Parse(connectionString);
+            redisOptions.AbortOnConnectFail = false;
+            redisOptions.BacklogPolicy = BacklogPolicy.FailFast;
+            redis = await ConnectionMultiplexer.ConnectAsync(redisOptions);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // İstisna mesajı bağlantı dizesini (şifre dahil) taşıyabilir: yalnızca türü yazılır.
+            logger.LogError("Redis bağlantı ayarı kullanılamıyor ({Error}); geçiş boşaltması atlandı.", ex.GetType().Name);
+            return;
+        }
 
-        await using var redis = await ConnectionMultiplexer.ConnectAsync(redisOptions);
+        await using var _ = redis;
         var retryDelay = _options.PollInterval;
         var groupReady = false;
         var drained = 0;

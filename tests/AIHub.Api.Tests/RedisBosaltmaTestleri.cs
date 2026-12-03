@@ -133,6 +133,25 @@ public sealed class RedisBosaltmaTestleri(ContainerFixture containers)
             Kisa), "Boşaltma Redis erişilemezken yeniden denenmedi.");
     }
 
+    /// <summary>Review 1, F-4: bozuk bağlantı dizesi backend'i durdurmaz; boşaltma hata kaydıyla atlanır, şifre loglanmaz.</summary>
+    [Fact]
+    public async Task Bozuk_redis_baglanti_dizesi_backendi_durdurmaz_bosaltma_atlanir()
+    {
+        const string sifre = "GizliRedis9";
+        var (stream, olu) = YeniStream();
+        var kayitlar = new BellekLogSaglayici();
+        await using var temel = Bosaltici(stream, olu, kayitlar, redis: $"127.0.0.1:1,password={sifre},bilinmeyenAnahtar=1");
+        await using var factory = temel.WithWebHostBuilder(b => b.ConfigureLogging(l => l.AddFilter<BellekLogSaglayici>(null, LogLevel.Trace)));
+        var istemci = factory.CreateClient();
+
+        Assert.True(await TestVerisi.BekleAsync(
+            () => Task.FromResult(kayitlar.Satirlar.Any(s => s.StartsWith("Error ", StringComparison.Ordinal) && s.Contains("geçiş boşaltması atlandı", StringComparison.Ordinal))),
+            Kisa), "Bozuk bağlantı dizesi hata kaydıyla bildirilmedi.");
+        await Task.Delay(500, Ct);
+        Assert.Equal(HttpStatusCode.OK, (await istemci.GetAsync("/health", Ct)).StatusCode);
+        Assert.DoesNotContain(kayitlar.Satirlar, s => s.Contains(sifre, StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task Redis_ayari_yoksa_bosaltma_bilgi_kaydiyla_atlanir()
     {

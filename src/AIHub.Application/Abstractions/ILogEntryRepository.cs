@@ -12,4 +12,10 @@ public interface ILogEntryRepository
     /// teslim edilmesi böylece ikinci bir satır üretmez (Spec 0001, R-6).
     /// </summary>
     Task AddIfAbsentAsync(LogEntry entry, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Kayıtları tek bir veritabanı işleminde ekler: ya hepsi eklenir ya hiçbiri (Spec 0021, R-1). Aynı Id ile
+    /// zaten var olan kayıt atlanır; yeniden teslim edilen bir parti ikinci satır üretmez (R-3).
+    /// </summary>
+    Task AddRangeIfAbsentAsync(IReadOnlyList<LogEntry> entries, CancellationToken cancellationToken);
 }

@@ -243,4 +243,7 @@ internal sealed class HepBasarisizDepo : ILogEntryRepository
 {
     public Task AddIfAbsentAsync(LogEntry entry, CancellationToken cancellationToken) =>
         throw new TimeoutException("Test: depo yazımı başarısız.");
+
+    public Task AddRangeIfAbsentAsync(IReadOnlyList<LogEntry> entries, CancellationToken cancellationToken) =>
+        throw new TimeoutException("Test: depo yazımı başarısız.");
 }

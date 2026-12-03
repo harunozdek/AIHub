@@ -1,6 +1,6 @@
 # Spec 0021 — Logların toplu işlemle yazılması ve kuyruk üst sınırı
 
-- Status: Approved
+- Status: In progress
 - Mode: lite
 - Plan: `specs/plans/0021-plan.md`
 - Source: İstek "3. part uygulamalardan loglar api ye geldiğinde bu isteği kuyruğa al, çok fazla aynı anda log

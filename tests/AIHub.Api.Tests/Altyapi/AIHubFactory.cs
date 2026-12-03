@@ -49,6 +49,23 @@ public sealed class AIHubFactory(ContainerFixture containers) : WebApplicationFa
 
     public string? RedisConnectionOverride { get; init; }
 
+    /// <summary>
+    /// Log kuyruğu (Spec 0020). Testler varsayılan olarak tek ortak kuyruğu paylaşır (rakip tüketiciler, hepsi aynı
+    /// veritabanına yazar); kendi ölçümü olan testler kendi kuyruğunu verir (plan 0020, risk 9).
+    /// </summary>
+    public string QueueName { get; init; } = "aihub.logs";
+
+    public string DeadLetterQueueName => QueueName + ".dead";
+
+    /// <summary>Boşsa fixture'ın RabbitMQ ayarları verilir; verilirse onların yerine geçer (ör. erişilemez aracı).</summary>
+    public IReadOnlyDictionary<string, string?>? RabbitMqSettings { get; init; }
+
+    /// <summary>
+    /// Redis Stream geçiş boşaltması (Spec 0020, R-9). Varsayılan kapalı: yalnızca boşaltma testleri paylaşılan
+    /// stream'e dokunur.
+    /// </summary>
+    public bool RedisDrainEnabled { get; init; }
+
     /// <summary>Boş bırakılırsa ilgili ilk yönetici ayarı verilmez (Spec 0004, AC-6).</summary>
     public IReadOnlyDictionary<string, string?> AuthSettings { get; init; } = new Dictionary<string, string?>
     {
@@ -73,6 +90,14 @@ public sealed class AIHubFactory(ContainerFixture containers) : WebApplicationFa
         builder.UseSetting("Ingestion:ConsumerEnabled", ConsumerEnabled.ToString());
         builder.UseSetting("Ingestion:PollInterval", "00:00:00.050");
         builder.UseSetting("Ingestion:MaxRetryDelay", "00:00:00.500");
+        builder.UseSetting("Ingestion:QueueName", QueueName);
+        builder.UseSetting("Ingestion:DeadLetterQueueName", DeadLetterQueueName);
+        builder.UseSetting("Ingestion:RedisDrainEnabled", RedisDrainEnabled.ToString());
+        foreach (var (key, value) in RabbitMqSettings ?? containers.RabbitMqAyarlari())
+        {
+            builder.UseSetting(key, value);
+        }
+
         // Testlerde hız için düşük tur; üretim değeri ayrı bir testte doğrulanır (plan 0004, risk 6).
         builder.UseSetting("Auth:PasswordHash:Iterations", "1000");
         builder.UseSetting("Monitoring:Enabled", MonitoringEnabled.ToString());

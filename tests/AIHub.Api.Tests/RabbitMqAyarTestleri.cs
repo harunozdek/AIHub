@@ -5,15 +5,14 @@ using RabbitMQ.Client;
 
 namespace AIHub.Api.Tests;
 
-// Spec 0019 — backend'in RabbitMQ bağlantı ayarları (AC-5…AC-8). Konteyner gerekmez: AddInfrastructure kayıt
-// anında hiçbir dış sisteme bağlanmaz; Postgres ve Redis için yalnızca dize verilir.
+// Backend'in RabbitMQ bağlantı ayarları: Spec 0019 AC-5 ve AC-8 (geçersiz alan) ile Spec 0020 AC-8 (RabbitMQ zorunlu).
+// Konteyner gerekmez: AddLogIngestion kayıt anında hiçbir dış sisteme bağlanmaz.
 public sealed class RabbitMqAyarTestleri
 {
     private const string Sifre = "gizli-sifre-0019";
 
     private static Dictionary<string, string?> Gecerli() => new()
     {
-        ["RabbitMq:Enabled"] = "true",
         ["RabbitMq:Host"] = "araci.yerel",
         ["RabbitMq:Port"] = "5673",
         ["RabbitMq:VirtualHost"] = "aihub",
@@ -24,16 +23,12 @@ public sealed class RabbitMqAyarTestleri
     private static IServiceCollection Kaydet(Dictionary<string, string?> ayarlar)
     {
         ayarlar["ConnectionStrings:Postgres"] = "Host=localhost;Database=kayit_testi";
-        ayarlar["ConnectionStrings:Redis"] = "127.0.0.1:1";
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(ayarlar).Build();
-        return new ServiceCollection().AddInfrastructure(configuration);
+        return new ServiceCollection().AddLogging().AddInfrastructure(configuration).AddLogIngestion(configuration);
     }
 
-    private static bool FabrikaKayitli(IServiceCollection services) =>
-        services.Any(d => d.ServiceType == typeof(IConnectionFactory));
-
     [Fact]
-    public void AC5_Acikken_gecerli_ayarlar_baglanti_fabrikasina_aynen_gecer()
+    public void AC5_Gecerli_ayarlar_baglanti_fabrikasina_aynen_gecer()
     {
         using var provider = Kaydet(Gecerli()).BuildServiceProvider();
 
@@ -59,41 +54,66 @@ public sealed class RabbitMqAyarTestleri
     }
 
     [Fact]
-    public void AC6_Bolum_yokken_baglanti_kaydedilmez()
+    public void Spec0020_Yayin_zaman_asimi_baglanti_suresine_de_uygulanir()
     {
-        Assert.False(FabrikaKayitli(Kaydet([])));
+        var ayarlar = Gecerli();
+        ayarlar["Ingestion:PublishTimeout"] = "00:00:03";
+        using var provider = Kaydet(ayarlar).BuildServiceProvider();
+
+        var fabrika = Assert.IsType<ConnectionFactory>(provider.GetRequiredService<IConnectionFactory>());
+        Assert.Equal(TimeSpan.FromSeconds(3), fabrika.RequestedConnectionTimeout);
+        Assert.False(fabrika.AutomaticRecoveryEnabled);
     }
 
     [Fact]
-    public void AC6_Gelistirme_ayarinda_rabbitmq_kapalidir_ve_sir_yoktur()
+    public void Spec0020_AC8_Bolum_yokken_acilis_rabbitmq_gerektirir_hatasiyla_durur()
+    {
+        var hata = Assert.Throws<InvalidOperationException>(() => Kaydet([]));
+
+        Assert.Contains("Log kabulü RabbitMQ gerektirir", hata.Message);
+        Assert.Contains("RabbitMq", hata.Message);
+    }
+
+    [Theory]
+    [InlineData("false")]
+    [InlineData("False")]
+    public void Spec0020_AC8_Kapaliyken_acilis_durur_sifre_mesajda_yok(string kapali)
+    {
+        var ayarlar = Gecerli();
+        ayarlar["RabbitMq:Enabled"] = kapali;
+
+        var hata = Assert.Throws<InvalidOperationException>(() => Kaydet(ayarlar));
+
+        Assert.Contains("Log kabulü RabbitMQ gerektirir", hata.Message);
+        Assert.Contains("RabbitMq:Enabled", hata.Message);
+        Assert.DoesNotContain(Sifre, hata.Message);
+    }
+
+    [Fact]
+    public void Spec0020_Kuyruk_kullanmayan_araclar_rabbitmq_ayari_istemez()
+    {
+        // DemoSeed yalnızca AddInfrastructure'ı çağırır (plan 0020, risk 8).
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:Postgres"] = "Host=localhost;Database=kayit_testi",
+        }).Build();
+
+        var services = new ServiceCollection().AddInfrastructure(configuration);
+
+        Assert.DoesNotContain(services, d => d.ServiceType == typeof(IConnectionFactory));
+    }
+
+    [Fact]
+    public void Spec0020_Gelistirme_ayarinda_rabbitmq_acik_ve_sir_yok()
     {
         var yol = Path.Combine(RepoKoku(), "src", "AIHub.Api", "appsettings.Development.json");
         var bolum = new ConfigurationBuilder().AddJsonFile(yol).Build().GetSection("RabbitMq");
 
         Assert.True(bolum.Exists(), "Geliştirme ayarında RabbitMq bölümü olmalı.");
-        Assert.Equal("false", bolum["Enabled"], ignoreCase: true);
+        Assert.Null(bolum["Enabled"]);
+        Assert.Equal("localhost", bolum["Host"]);
         Assert.Null(bolum["UserName"]);
         Assert.Null(bolum["Password"]);
-
-        var ayarlar = bolum.AsEnumerable().Where(p => p.Value is not null)
-            .ToDictionary(p => p.Key, p => p.Value);
-        Assert.False(FabrikaKayitli(Kaydet(ayarlar)));
-    }
-
-    [Theory]
-    [InlineData("0")]
-    [InlineData("abc")]
-    public void AC7_Kapaliyken_gecersiz_alanlar_dogrulanmaz(string port)
-    {
-        var services = Kaydet(new()
-        {
-            ["RabbitMq:Enabled"] = "false",
-            ["RabbitMq:Host"] = "",
-            ["RabbitMq:Port"] = port,
-            ["RabbitMq:Password"] = "",
-        });
-
-        Assert.False(FabrikaKayitli(services));
     }
 
     [Theory]
@@ -103,7 +123,7 @@ public sealed class RabbitMqAyarTestleri
     [InlineData("Port", "65536", "RabbitMq:Port")]
     [InlineData("UserName", "", "RabbitMq:UserName")]
     [InlineData("Password", "", "RabbitMq:Password")]
-    public void AC8_Acikken_gecersiz_alan_acilisi_alan_adiyla_durdurur(string alan, string deger, string beklenenAd)
+    public void AC8_Gecersiz_alan_acilisi_alan_adiyla_durdurur(string alan, string deger, string beklenenAd)
     {
         var ayarlar = Gecerli();
         ayarlar[$"RabbitMq:{alan}"] = deger;

@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using AIHub.Infrastructure.Persistence;
 using Npgsql;
+using RabbitMQ.Client;
 using StackExchange.Redis;
 
 namespace AIHub.Api.Tests.Altyapi;
@@ -78,7 +79,7 @@ public static class TestVerisi
         return kayitlar;
     }
 
-    /// <summary>Stream'de şu an duran (henüz işlenmemiş) girdilerin ham içeriği.</summary>
+    /// <summary>Redis Stream'de duran girdilerin ham içeriği (Spec 0020: yeni loglar Redis'e yazılmaz, R-1).</summary>
     public static async Task<IReadOnlyList<string>> StreamIcerigiAsync(ContainerFixture c)
     {
         await using var redis = await ConnectionMultiplexer.ConnectAsync(c.Redis.GetConnectionString());
@@ -86,45 +87,90 @@ public static class TestVerisi
         return girdiler.Select(g => (string?)g["payload"] ?? "").ToArray();
     }
 
-    public static async Task<IReadOnlyList<string>> DeadLetterIcerigiAsync(ContainerFixture c)
-    {
-        await using var redis = await ConnectionMultiplexer.ConnectAsync(c.Redis.GetConnectionString());
-        var girdiler = await redis.GetDatabase().StreamRangeAsync("aihub:logs:dead");
-        return girdiler.Select(g => (string?)g["payload"] ?? "").ToArray();
-    }
+    public const string QueueName = "aihub.logs";
 
-    public static async Task<long> BekleyenSayisiAsync(ContainerFixture c, string tuketiciAdi)
+    /// <summary>Kuyruktaki mesaj: gövde, mesaj kimliği ve ölü mesaja taşınma sebebi (varsa).</summary>
+    public sealed record KuyrukMesaji(string Govde, string? MessageId, string? Sebep);
+
+    /// <summary>
+    /// Kuyrukta şu an bekleyen (hiçbir tüketiciye teslim edilmemiş) mesajlar. Mesajlar onaylanmadan alınır ve kanal
+    /// kapanınca kuyruğa geri döner; kuyruk değişmez. Kuyruk yoksa boş döner.
+    /// </summary>
+    public static async Task<IReadOnlyList<KuyrukMesaji>> KuyrukIcerigiAsync(ContainerFixture c, string kuyruk = QueueName)
     {
-        await using var redis = await ConnectionMultiplexer.ConnectAsync(c.Redis.GetConnectionString());
-        var db = redis.GetDatabase();
-        if (!await db.KeyExistsAsync(StreamKey))
+        await using var baglanti = await c.RabbitMqBaglantisiAsync(CancellationToken.None);
+        await using var kanal = await baglanti.CreateChannelAsync();
+        try
         {
-            return 0;
+            await kanal.QueueDeclarePassiveAsync(kuyruk);
+        }
+        catch (RabbitMQ.Client.Exceptions.OperationInterruptedException)
+        {
+            return [];
         }
 
-        var tuketiciler = await db.StreamConsumerInfoAsync(StreamKey, "aihub-persist");
-        return tuketiciler.Where(t => t.Name == tuketiciAdi).Sum(t => (long)t.PendingMessageCount);
+        var mesajlar = new List<KuyrukMesaji>();
+        while (await kanal.BasicGetAsync(kuyruk, autoAck: false) is { } mesaj)
+        {
+            var sebep = mesaj.BasicProperties.Headers?.TryGetValue("x-aihub-reason", out var deger) == true && deger is byte[] b
+                ? Encoding.UTF8.GetString(b)
+                : null;
+            mesajlar.Add(new KuyrukMesaji(Encoding.UTF8.GetString(mesaj.Body.Span), mesaj.BasicProperties.MessageId, sebep));
+        }
+
+        await kanal.CloseAsync();
+        return mesajlar;
+    }
+
+    /// <summary>Kuyrukta bekleyen (hazır) ve bir tüketicide onay bekleyen mesaj sayıları.</summary>
+    public static async Task<(uint Hazir, uint Tuketici)> KuyrukSayilariAsync(ContainerFixture c, string kuyruk = QueueName)
+    {
+        await using var baglanti = await c.RabbitMqBaglantisiAsync(CancellationToken.None);
+        await using var kanal = await baglanti.CreateChannelAsync();
+        var durum = await kanal.QueueDeclarePassiveAsync(kuyruk);
+        return (durum.MessageCount, durum.ConsumerCount);
     }
 
     /// <summary>
-    /// Assert mesajı için kuyruğun o anki durumu: stream uzunluğu, grup ve her tüketicinin bekleyeni ile
-    /// boşta kalma süresi. Seyrek düşen testlerde nedenin CI çıktısından okunabilmesi için (R-03).
+    /// Assert mesajı için kuyruğun o anki durumu: hazır mesaj ve tüketici sayısı. Seyrek düşen testlerde nedenin CI
+    /// çıktısından okunabilmesi için (R-03).
     /// </summary>
-    public static async Task<string> KuyrukDurumuAsync(ContainerFixture c)
+    public static async Task<string> KuyrukDurumuAsync(ContainerFixture c, string kuyruk = QueueName)
     {
-        await using var redis = await ConnectionMultiplexer.ConnectAsync(c.Redis.GetConnectionString());
-        var db = redis.GetDatabase();
-        if (!await db.KeyExistsAsync(StreamKey))
+        try
         {
-            return "stream yok";
+            var (hazir, tuketici) = await KuyrukSayilariAsync(c, kuyruk);
+            return $"kuyruk {kuyruk}: hazır {hazir}, tüketici {tuketici}";
         }
+        catch (Exception ex)
+        {
+            return $"kuyruk {kuyruk} okunamadı: {ex.GetType().Name}";
+        }
+    }
 
-        var gruplar = await db.StreamGroupInfoAsync(StreamKey);
-        var tuketiciler = await db.StreamConsumerInfoAsync(StreamKey, "aihub-persist");
-        return $"stream uzunluğu {await db.StreamLengthAsync(StreamKey)}; gruplar: "
-            + string.Join(", ", gruplar.Select(g => $"{g.Name} (bekleyen {g.PendingMessageCount}, son teslim {g.LastDeliveredId})"))
-            + "; tüketiciler: "
-            + string.Join(", ", tuketiciler.Select(t => $"{t.Name} (bekleyen {t.PendingMessageCount}, boşta {t.IdleTimeInMilliseconds} ms)"));
+    /// <summary>Kuyruğa doğrudan, kalıcı ve onaylı yayın (yeniden teslim ve bozuk mesaj senaryoları için).</summary>
+    public static async Task KuyrugaYayinlaAsync(ContainerFixture c, byte[] govde, string? messageId = null, string kuyruk = QueueName)
+    {
+        await using var baglanti = await c.RabbitMqBaglantisiAsync(CancellationToken.None);
+        await using var kanal = await baglanti.CreateChannelAsync(
+            new CreateChannelOptions(publisherConfirmationsEnabled: true, publisherConfirmationTrackingEnabled: true));
+        await kanal.QueueDeclareAsync(kuyruk, durable: true, exclusive: false, autoDelete: false);
+        await kanal.BasicPublishAsync("", kuyruk, mandatory: true,
+            new BasicProperties { Persistent = true, MessageId = messageId, ContentType = "application/json" }, govde);
+    }
+
+    /// <summary>Kuyruğu boşaltır; kuyruk yoksa bir şey yapmaz.</summary>
+    public static async Task KuyruguTemizleAsync(ContainerFixture c, string kuyruk = QueueName)
+    {
+        await using var baglanti = await c.RabbitMqBaglantisiAsync(CancellationToken.None);
+        await using var kanal = await baglanti.CreateChannelAsync();
+        try
+        {
+            await kanal.QueuePurgeAsync(kuyruk);
+        }
+        catch (RabbitMQ.Client.Exceptions.OperationInterruptedException)
+        {
+        }
     }
 
     public static async Task<bool> BekleAsync(Func<Task<bool>> kosul, TimeSpan sure)

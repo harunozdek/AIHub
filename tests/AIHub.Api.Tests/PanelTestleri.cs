@@ -89,7 +89,7 @@ public sealed class PanelTestleri(ContainerFixture containers) : IAsyncLifetime
         var yanit = await client.GonderAsync(new { level = "Error", message = isaret });
 
         Assert.Equal(HttpStatusCode.Unauthorized, yanit.StatusCode);
-        Assert.DoesNotContain(await TestVerisi.StreamIcerigiAsync(containers), p => p.Contains(isaret, StringComparison.Ordinal));
+        Assert.DoesNotContain(await TestVerisi.KuyrukIcerigiAsync(containers), m => m.Govde.Contains(isaret, StringComparison.Ordinal));
         Assert.Equal(0, await TestVerisi.MesajliKayitSayisiAsync(containers, isaret));
     }
 

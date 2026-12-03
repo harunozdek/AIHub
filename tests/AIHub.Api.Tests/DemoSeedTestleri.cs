@@ -33,7 +33,6 @@ public sealed class DemoSeedTestleri(ContainerFixture containers) : IAsyncLifeti
         .AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["ConnectionStrings:Postgres"] = veritabani,
-            ["ConnectionStrings:Redis"] = containers.Redis.GetConnectionString(),
         })
         .Build();
 
@@ -194,7 +193,6 @@ public sealed class DemoSeedTestleri(ContainerFixture containers) : IAsyncLifeti
         }
 
         bilgi.Environment["ConnectionStrings__Postgres"] = veritabani;
-        bilgi.Environment["ConnectionStrings__Redis"] = containers.Redis.GetConnectionString();
 
         using var surec = Process.Start(bilgi)!;
         var stdout = surec.StandardOutput.ReadToEndAsync(Ct);

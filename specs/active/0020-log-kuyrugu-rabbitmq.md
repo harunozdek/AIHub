@@ -1,6 +1,6 @@
 # Spec 0020 — Log kuyruğunun RabbitMQ'ya taşınması
 
-- Status: Approved
+- Status: In progress
 - Mode: lite
 - Plan: `specs/plans/0020-plan.md`
 - Source: İstek "3. part uygulamalardan loglar api ye geldiğinde bu isteği kuyruğa al, çok fazla aynı anda log

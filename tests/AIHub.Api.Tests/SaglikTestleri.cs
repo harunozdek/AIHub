@@ -4,8 +4,8 @@ using AIHub.Api.Tests.Altyapi;
 
 namespace AIHub.Api.Tests;
 
-// Spec 0008 — backend'in sağlık adresi: bağımlılıklar yerindeyken "Healthy" (AC-1), biri erişilemezken ya da yanıt
-// vermezken 5 sn'den önce başarısızlık (AC-2), yanıtta ayrıntı yok ve önbelleğe alınmaz (AC-4). Yanıt vermeyen
+// Spec 0008 — backend'in sağlık adresi: bağımlılıklar (PostgreSQL, Spec 0020'den beri RabbitMQ) yerindeyken "Healthy" (AC-1),
+// biri erişilemezken ya da yanıt vermezken 5 sn'den önce başarısızlık (AC-2), yanıtta ayrıntı yok ve önbelleğe alınmaz (AC-4). Yanıt vermeyen
 // bağımlılık, koleksiyonun container'ı duraklatılarak üretilir (DayaniklilikTestleri ile aynı desen); finally
 // içinde geri alınır.
 [Trait("Category", "Integration")]
@@ -17,7 +17,7 @@ public sealed class SaglikTestleri(ContainerFixture containers)
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static readonly string[] IcAyrintilar = ["Host=", "Npgsql", "Redis", "Exception", "   at ", "localhost", "127.0.0.1", "postgres"];
+    private static readonly string[] IcAyrintilar = ["Host=", "Npgsql", "Redis", "RabbitMQ", "AMQP", "Exception", "   at ", "localhost", "127.0.0.1", "postgres"];
 
     [Fact]
     public async Task AC1_Bagimliliklar_yerindeyken_girissiz_Healthy_doner()
@@ -41,9 +41,32 @@ public sealed class SaglikTestleri(ContainerFixture containers)
     }
 
     [Fact]
+    public async Task Spec0020_AC7_Redis_kapaliyken_saglik_saglikli()
+    {
+        // Spec 0020, R-7: Redis artık /health'te denetlenmez; yalnızca geçiş boşaltmasının kaynağıdır.
+        // Boşaltma açık ve Redis erişilemez: açılış da sağlık da etkilenmez (R-9).
+        await using var factory = new AIHubFactory(containers) { ConsumerEnabled = false, RedisDrainEnabled = true, RedisConnectionOverride = "127.0.0.1:1" };
+        var yanit = await factory.CreateClient().GetAsync(Adres, Ct);
+
+        Assert.Equal(HttpStatusCode.OK, yanit.StatusCode);
+        Assert.Equal("Healthy", await yanit.Content.ReadAsStringAsync(Ct));
+    }
+
+    /// <summary>Spec 0020 AC-7: RabbitMQ'ya bağlanılamıyorsa sağlıksız; yanıt ayrıntısız (Spec 0008 R-3).</summary>
+    [Fact]
     public async Task AC2_AC4_Kuyruga_baglanilamiyorsa_ayrintisiz_Unhealthy_ve_503_doner()
     {
-        await using var factory = new AIHubFactory(containers) { ConsumerEnabled = false, RedisConnectionOverride = "127.0.0.1:1" };
+        await using var factory = new AIHubFactory(containers)
+        {
+            ConsumerEnabled = false,
+            RabbitMqSettings = new Dictionary<string, string?>
+            {
+                ["RabbitMq:Host"] = "127.0.0.1",
+                ["RabbitMq:Port"] = "1",
+                ["RabbitMq:UserName"] = "yok",
+                ["RabbitMq:Password"] = "yok",
+            },
+        };
 
         await BasarisizlikBekleAsync(factory.CreateClient());
     }
@@ -74,14 +97,14 @@ public sealed class SaglikTestleri(ContainerFixture containers)
         var istemci = factory.CreateClient();
         Assert.Equal(HttpStatusCode.OK, (await istemci.GetAsync(Adres, Ct)).StatusCode);
 
-        await containers.Redis.PauseAsync(Ct);
+        await containers.RabbitMq.PauseAsync(Ct);
         try
         {
             await BasarisizlikBekleAsync(istemci);
         }
         finally
         {
-            await containers.Redis.UnpauseAsync(Ct);
+            await containers.RabbitMq.UnpauseAsync(Ct);
         }
     }
 

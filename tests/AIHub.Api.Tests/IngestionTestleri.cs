@@ -9,7 +9,7 @@ using Npgsql;
 
 namespace AIHub.Api.Tests;
 
-// Spec 0001 — kabul, doğrulama, kimlik ve kalıcılığın uçtan uca davranışı (gerçek PostgreSQL + Redis).
+// Spec 0001 — kabul, doğrulama, kimlik ve kalıcılığın uçtan uca davranışı (gerçek PostgreSQL + RabbitMQ, Spec 0020).
 [Trait("Category", "Integration")]
 [Collection(IngestionCollection.Name)]
 public sealed class IngestionTestleri(ContainerFixture containers) : IAsyncLifetime
@@ -77,10 +77,10 @@ public sealed class IngestionTestleri(ContainerFixture containers) : IAsyncLifet
 
         Assert.Equal(HttpStatusCode.Unauthorized, yanit.StatusCode);
         Assert.Equal("application/problem+json", yanit.Content.Headers.ContentType?.MediaType);
-        // Sızan bir girdi başka bir ServiceName ile yazılabilir ve tüketici onu stream'den silebilir:
-        // stream hemen, depo ise tüketicinin yazmasına yetecek beklemeden sonra ve servis adından
+        // Sızan bir girdi başka bir ServiceName ile yazılabilir ve tüketici onu kuyruktan alabilir:
+        // kuyruk hemen, depo ise tüketicinin yazmasına yetecek beklemeden sonra ve servis adından
         // bağımsız olarak mesaj işaretiyle taranır (verify G-1).
-        Assert.DoesNotContain(await TestVerisi.StreamIcerigiAsync(containers), p => p.Contains(isaret, StringComparison.Ordinal));
+        Assert.DoesNotContain(await TestVerisi.KuyrukIcerigiAsync(containers), m => m.Govde.Contains(isaret, StringComparison.Ordinal));
         await Task.Delay(1000, TestContext.Current.CancellationToken);
         Assert.Equal(0, await TestVerisi.MesajliKayitSayisiAsync(containers, isaret));
         Assert.Empty(await TestVerisi.KayitlariOkuAsync(containers, servis));
@@ -287,7 +287,7 @@ public sealed class IngestionTestleri(ContainerFixture containers) : IAsyncLifet
     public async Task AC7_Ham_hassas_deger_ne_kuyrukta_ne_depoda_bulunur()
     {
         var servis = TestVerisi.YeniServisAdi();
-        // Önce tüketicisi kapalı bir host: girdi stream'de durur ve içeriği incelenebilir.
+        // Önce tüketicisi kapalı bir host: girdi kuyrukta durur ve içeriği incelenebilir.
         await using var tuketicisiz = new AIHubFactory(containers) { ConsumerEnabled = false };
         var client = await tuketicisiz.AnahtarliIstemciAsync(containers, servis);
         var hamDegerler = new[] { "ali@ornek.com", "10000000146", "tok3nDegeri", "Gizli1", "aih_0123456789abcdefXYZ", "anahtar.adi@ornek.com" };
@@ -301,17 +301,17 @@ public sealed class IngestionTestleri(ContainerFixture containers) : IAsyncLifet
             {
                 ["musteri"] = new { tckn = 10000000146, eposta = "ali@ornek.com" },
                 ["authorization"] = "Bearer tok3nDegeri",
-                // Hassas veri anahtar adında: gerçek stream ve depoda da maskelenmeli (review 2, B-5).
+                // Hassas veri anahtar adında: gerçek kuyrukta ve depoda da maskelenmeli (review 2, B-5).
                 ["anahtar.adi@ornek.com"] = "anahtar-adi-degeri",
             },
         });
 
         Assert.Equal(HttpStatusCode.Accepted, yanit.StatusCode);
-        var stream = string.Join("\n", await TestVerisi.StreamIcerigiAsync(containers));
-        Assert.Contains("[MASKED:email]", stream);
+        var kuyruk = string.Join("\n", (await TestVerisi.KuyrukIcerigiAsync(containers)).Select(m => m.Govde));
+        Assert.Contains("[MASKED:email]", kuyruk);
         foreach (var ham in hamDegerler)
         {
-            Assert.DoesNotContain(ham, stream);
+            Assert.DoesNotContain(ham, kuyruk);
         }
 
         // Sonra tüketici çalışır ve kaydı depoya yazar.

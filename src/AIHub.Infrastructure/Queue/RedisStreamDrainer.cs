@@ -1,42 +1,58 @@
-using System.Text.Json;
 using AIHub.Application.Ingestion;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Npgsql;
 using StackExchange.Redis;
 
 namespace AIHub.Infrastructure.Queue;
 
 /// <summary>
-/// Stream'den okuyup kalıcı depoya yazar. Kayıpsızlık (Spec 0001, R-7) şuna dayanır: bir girdi
-/// yalnızca depo yazımı başarıyla bittikten sonra onaylanır (XACK). Onaylanmamış girdi bu tüketicinin
-/// bekleyen listesinde kalır ve her turda önce o liste okunur — depo geri geldiğinde de, süreç
-/// yeniden başladığında da (aynı ConsumerName ile). Depo idempotent olduğu için yeniden teslim
-/// ikinci satır üretmez.
+/// Geçiş boşaltması (Spec 0020, R-9; ADR 0004): log kuyruğu RabbitMQ'ya taşınmadan önce Redis Stream'e girmiş
+/// logları veritabanına yazar. Redis'e yeni log yazılmaz; stream boşalınca boşaltıcı biter (plan 0020, risk 3).
+/// Kayıpsızlık eski tüketicinin kuralıyla aynıdır: girdi yalnızca depo yazımı bittikten sonra onaylanıp silinir,
+/// depo idempotent olduğu için tekrar ikinci satır üretmez. Dead-letter stream'ine dokunulmaz.
 /// </summary>
-internal sealed class LogStreamConsumer(
-    IConnectionMultiplexer redis,
+internal sealed class RedisStreamDrainer(
+    IConfiguration configuration,
     IServiceScopeFactory scopeFactory,
     IOptions<IngestionOptions> options,
-    ILogger<LogStreamConsumer> logger) : BackgroundService
+    ILogger<RedisStreamDrainer> logger) : BackgroundService
 {
     private readonly IngestionOptions _options = options.Value;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        var connectionString = configuration.GetConnectionString("Redis");
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            logger.LogInformation("Redis yapılandırılmamış; geçiş boşaltması atlandı.");
+            return;
+        }
+
+        var redisOptions = ConfigurationOptions.Parse(connectionString);
+        redisOptions.AbortOnConnectFail = false;
+        redisOptions.BacklogPolicy = BacklogPolicy.FailFast;
+
+        await using var redis = await ConnectionMultiplexer.ConnectAsync(redisOptions);
         var retryDelay = _options.PollInterval;
         var groupReady = false;
+        var drained = 0;
 
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
                 var db = redis.GetDatabase();
-                // Grup bir kez kurulur; Redis grubu kaybederse (NOGROUP) yeniden kurulur (review F-9).
                 if (!groupReady)
                 {
+                    if (!await db.KeyExistsAsync(_options.StreamKey))
+                    {
+                        logger.LogInformation("Redis Stream'de boşaltılacak log yok.");
+                        return;
+                    }
+
                     await EnsureGroupAsync(db);
                     groupReady = true;
                 }
@@ -44,13 +60,14 @@ internal sealed class LogStreamConsumer(
                 var entries = await ReadNextBatchAsync(db);
                 if (entries.Length == 0)
                 {
-                    await Task.Delay(_options.PollInterval, stoppingToken);
-                    continue;
+                    logger.LogInformation("Redis Stream boşaltması tamamlandı; {Count} log veritabanına yazıldı.", drained);
+                    return;
                 }
 
                 foreach (var entry in entries)
                 {
                     await ProcessAsync(db, entry, stoppingToken);
+                    drained++;
                 }
 
                 retryDelay = _options.PollInterval;
@@ -66,7 +83,8 @@ internal sealed class LogStreamConsumer(
             }
             catch (Exception ex)
             {
-                logger.LogWarning(ex, "Kuyruk işlenemedi; {Delay} sonra yeniden denenecek. Onaylanmamış kayıtlar beklemede kalır.", retryDelay);
+                // Redis erişilemezken açılış ve log kabulü etkilenmez; boşaltma artan aralıkla yeniden denenir (R-9).
+                logger.LogWarning(ex, "Redis Stream boşaltılamadı; {Delay} sonra yeniden denenecek. Onaylanmamış kayıtlar beklemede kalır.", retryDelay);
                 await Task.Delay(retryDelay, stoppingToken).ContinueWith(_ => { }, TaskScheduler.Default);
                 retryDelay = TimeSpan.FromTicks(Math.Min(retryDelay.Ticks * 2, _options.MaxRetryDelay.Ticks));
             }
@@ -77,8 +95,8 @@ internal sealed class LogStreamConsumer(
     {
         try
         {
-            // "0": grup sonradan oluşursa, o ana kadar kuyruğa girmiş kayıtlar da işlenir.
-            await db.StreamCreateConsumerGroupAsync(_options.StreamKey, _options.ConsumerGroup, "0", createStream: true);
+            // "0": grup hiç kurulmamışsa okunmamış girdiler de boşaltılır.
+            await db.StreamCreateConsumerGroupAsync(_options.StreamKey, _options.ConsumerGroup, "0", createStream: false);
         }
         catch (RedisServerException ex) when (ex.Message.StartsWith("BUSYGROUP", StringComparison.Ordinal))
         {
@@ -87,34 +105,33 @@ internal sealed class LogStreamConsumer(
 
     private async Task<StreamEntry[]> ReadNextBatchAsync(IDatabase db)
     {
-        // 1) Bu tüketicinin daha önce okuyup onaylamadığı kayıtlar (depo hatası, yeniden başlatma).
-        var pending = await db.StreamReadGroupAsync(_options.StreamKey, _options.ConsumerGroup, _options.ConsumerName, "0", _options.BatchSize);
+        // 1) Bu tüketicinin daha önce okuyup onaylamadığı girdiler.
+        var pending = await db.StreamReadGroupAsync(_options.StreamKey, _options.ConsumerGroup, _options.ConsumerName, "0", _options.DrainBatchSize);
         if (pending.Length > 0)
         {
             return pending;
         }
 
-        // 2) Başka adla çalışmış ve artık yaşamayan bir tüketicide takılı kalmış kayıtlar.
+        // 2) Eski sürümün tüketicilerinde onaylanmadan kalmış girdiler. Redis'e artık kimse yazmadığı ve geçiş tek
+        // örnek varsaydığı için boşta kalma süresi beklenmez.
         var claimed = await db.StreamAutoClaimAsync(_options.StreamKey, _options.ConsumerGroup, _options.ConsumerName,
-            (long)_options.ClaimIdleAfter.TotalMilliseconds, "0-0", _options.BatchSize);
+            0, "0-0", _options.DrainBatchSize);
         if (claimed.ClaimedEntries.Length > 0)
         {
             return claimed.ClaimedEntries;
         }
 
-        // 3) Yeni kayıtlar.
-        return await db.StreamReadGroupAsync(_options.StreamKey, _options.ConsumerGroup, _options.ConsumerName, ">", _options.BatchSize);
+        // 3) Hiç okunmamış girdiler.
+        return await db.StreamReadGroupAsync(_options.StreamKey, _options.ConsumerGroup, _options.ConsumerName, ">", _options.DrainBatchSize);
     }
 
     private async Task ProcessAsync(IDatabase db, StreamEntry entry, CancellationToken cancellationToken)
     {
         var payload = entry["payload"];
-        var queued = payload.IsNullOrEmpty ? null : JsonSerializer.Deserialize<QueuedLogEntry>(payload.ToString());
-        var logEntry = queued?.ToLogEntry();
+        var logEntry = payload.IsNullOrEmpty ? null : QueuedMessages.TryDecode((byte[])payload!);
 
-        if (logEntry is null || !logEntry.IsSuccess)
+        if (logEntry is null)
         {
-            // Okunamayan girdi kuyruğu tıkamasın; incelenmek üzere ayrı stream'e taşınır.
             await DeadLetterAsync(db, entry, payload, "çözülemedi");
         }
         else
@@ -122,20 +139,16 @@ internal sealed class LogStreamConsumer(
             try
             {
                 await using var scope = scopeFactory.CreateAsyncScope();
-                var handler = scope.ServiceProvider.GetRequiredService<PersistLogHandler>();
-                await handler.HandleAsync(logEntry.Value, cancellationToken);
+                await scope.ServiceProvider.GetRequiredService<PersistLogHandler>().HandleAsync(logEntry, cancellationToken);
             }
-            catch (Exception ex) when (IsPermanentDataError(ex))
+            catch (Exception ex) when (QueuedMessages.IsPermanentDataError(ex))
             {
-                // Depo bu girdiyi hiçbir denemede kabul etmeyecek: bekleyenlerin başında kalırsa
-                // arkasındaki tüm kayıtları durdururdu (review F-1). Bağlantı hataları buraya düşmez,
-                // yeniden denenir (R-7).
                 logger.LogError(ex, "Stream girdisi {EntryId} depoya yazılamaz.", entry.Id);
                 await DeadLetterAsync(db, entry, payload, "depo reddetti");
             }
         }
 
-        // Yalnızca depo yazımı bittikten sonra: onayla ve stream'den sil (tek tüketici grubu var).
+        // Yalnızca depo yazımı bittikten sonra: onayla ve stream'den sil.
         await db.StreamAcknowledgeAsync(_options.StreamKey, _options.ConsumerGroup, entry.Id);
         await db.StreamDeleteAsync(_options.StreamKey, [entry.Id]);
     }
@@ -146,8 +159,4 @@ internal sealed class LogStreamConsumer(
         await db.StreamAddAsync(_options.DeadLetterStreamKey,
             [new NameValueEntry("source_id", entry.Id), new NameValueEntry("reason", reason), new NameValueEntry("payload", payload)]);
     }
-
-    /// <summary>SQLSTATE sınıfı 22 (data exception): veri kendisi geçersiz, yeniden denemek sonucu değiştirmez.</summary>
-    private static bool IsPermanentDataError(Exception ex) =>
-        (ex as PostgresException ?? ex.InnerException as PostgresException)?.SqlState.StartsWith("22", StringComparison.Ordinal) == true;
 }

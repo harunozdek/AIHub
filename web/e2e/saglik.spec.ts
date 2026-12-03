@@ -52,7 +52,7 @@ async function durumBekle(page: Page, ad: string, beklenen: string): Promise<voi
 test.describe("0008 AIHub'ın kendi kayıtları", () => {
   test.afterEach(izlemeleriTemizle);
 
-  test("AC-5 AC-9 kendi kayıtları Ayakta olur (ekleyen 'Sistem' Api testinde; Spec 0012 ekranda göstermez); Redis erişilemezken AIHub.Api Down olur, düzelince Ayakta", async ({ page }) => {
+  test("AC-5 AC-9 kendi kayıtları Ayakta olur (ekleyen 'Sistem' Api testinde; Spec 0012 ekranda göstermez); kuyruk (RabbitMQ, Spec 0020) erişilemezken AIHub.Api Down olur, düzelince Ayakta", async ({ page }) => {
     await kendiKayitlariniEkle();
     await girisYap(page, "/izlenen-uygulamalar");
 
@@ -63,14 +63,14 @@ test.describe("0008 AIHub'ın kendi kayıtları", () => {
       await expect(uygulamaOgesi(page, ad)).not.toContainText("Sistem");
     }
 
-    execFileSync("docker", ["pause", process.env.E2E_REDIS_CONTAINER!], { timeout: DOCKER_CLI_TIMEOUT_MS });
+    execFileSync("docker", ["pause", process.env.E2E_RABBITMQ_CONTAINER!], { timeout: DOCKER_CLI_TIMEOUT_MS });
     try {
       await durumBekle(page, "AIHub.Api", "Down");
       expect(await uygulamaDurumu(page, "AIHub.Panel")).toBe("Ayakta");
       await page.goto(appUrl("/dashboard"));
       await expect(page.getByRole("alert").filter({ hasText: "Down" })).toContainText("AIHub.Api");
     } finally {
-      execFileSync("docker", ["unpause", process.env.E2E_REDIS_CONTAINER!], { timeout: DOCKER_CLI_TIMEOUT_MS });
+      execFileSync("docker", ["unpause", process.env.E2E_RABBITMQ_CONTAINER!], { timeout: DOCKER_CLI_TIMEOUT_MS });
     }
 
     await page.goto(appUrl("/izlenen-uygulamalar"));

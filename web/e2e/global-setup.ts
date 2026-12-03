@@ -12,7 +12,7 @@ const webDir = path.resolve(__dirname, "..");
 const apiDll = path.resolve(webDir, "../src/AIHub.Api/bin/Debug/net10.0/AIHub.Api.dll");
 
 /**
- * PostgreSQL 17 ve Redis 7 container'larını, backend'i (derlenmiş dll, migration açık, ilk yönetici
+ * PostgreSQL 17 ve RabbitMQ 4 (Spec 0020) container'larını, backend'i (derlenmiş dll, migration açık, ilk yönetici
  * ayarlı) ve `next start`'ı boş portlarda başlatır. Backend `dotnet run` yerine dll'den başlatılır: tek
  * süreç olur ve durdurulunca arkada alt süreç kalmaz. Herhangi bir adım başarısız olursa başlatılan her şey
  * durdurulur. Kimlik sağlayıcısı yoktur: giriş AIHub'ın kendi hesaplarıyla yapılır (ADR 0002).
@@ -31,14 +31,19 @@ export default async function globalSetup() {
         .withExposedPorts(5432)
         .withWaitStrategy(Wait.forLogMessage(/database system is ready to accept connections/, 2))
         .start(),
-      new GenericContainer("redis:7-alpine").withExposedPorts(6379).withWaitStrategy(Wait.forLogMessage(/Ready to accept connections/)).start(),
+      // İmaj compose.yaml ve .NET testleriyle aynıdır.
+      new GenericContainer("rabbitmq:4.1.8-management")
+        .withEnvironment({ RABBITMQ_DEFAULT_USER: "aihub", RABBITMQ_DEFAULT_PASS: "aihub-e2e" })
+        .withExposedPorts(5672)
+        .withWaitStrategy(Wait.forLogMessage(/Server startup complete/))
+        .start(),
     ]);
     for (const sonuc of sonuclar) {
       if (sonuc.status === "fulfilled") containers.push(sonuc.value);
     }
     const hata = sonuclar.find((s) => s.status === "rejected");
     if (hata) throw hata.reason;
-    const [postgres, redis] = containers;
+    const [postgres, rabbitmq] = containers;
 
     const apiUrl = `http://localhost:${await freePort()}`;
     const webPort = await freePort();
@@ -62,7 +67,14 @@ export default async function globalSetup() {
         ASPNETCORE_ENVIRONMENT: "Development",
         ASPNETCORE_URLS: apiUrl,
         ConnectionStrings__Postgres: `Host=localhost;Port=${postgres.getMappedPort(5432)};Username=aihub;Password=aihub-e2e;Database=aihub`,
-        ConnectionStrings__Redis: `localhost:${redis.getMappedPort(6379)}`,
+        // Spec 0020: log kuyruğu RabbitMQ. Bütün alanlar verilir: geliştirme makinesinin user-secrets değerleri ezilir.
+        RabbitMq__Host: "localhost",
+        RabbitMq__Port: String(rabbitmq.getMappedPort(5672)),
+        RabbitMq__VirtualHost: "/",
+        RabbitMq__UserName: "aihub",
+        RabbitMq__Password: "aihub-e2e",
+        // Geçiş boşaltması kapalı: geliştirme makinesindeki bir Redis'in logları e2e veritabanına taşınmasın.
+        Ingestion__RedisDrainEnabled: "false",
         Database__MigrateOnStartup: "true",
         Auth__TokenSigningKey: randomBytes(32).toString("base64url"),
         Auth__BootstrapAdmin__UserName: E2E_KULLANICI,
@@ -121,7 +133,7 @@ export default async function globalSetup() {
     process.env.E2E_PG_CONTAINER = postgres.getId();
     // Spec 0008: backend'in kendi sağlık adresi ve AC-9 için duraklatılan kuyruk.
     process.env.E2E_API_URL = apiUrl;
-    process.env.E2E_REDIS_CONTAINER = redis.getId();
+    process.env.E2E_RABBITMQ_CONTAINER = rabbitmq.getId();
     process.env.E2E_PG_URL = `postgres://aihub:aihub-e2e@localhost:${postgres.getMappedPort(5432)}/aihub`;
     process.env.E2E_SESSION_SECRET = sessionSecret;
     process.env.E2E_SAGLIK_URL = saglikUrl;

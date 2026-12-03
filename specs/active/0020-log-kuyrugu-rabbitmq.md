@@ -9,6 +9,8 @@
   E-1 ve E-4 işlendi. E-2 (kuyruğa alma süre sınırı) ve E-3 (boşaltmanın bitişi) işlenmedi; plana bırakıldı.
 - Design: yok — kullanıcı arayüzü yok.
 - Spec onayı: harun.ozdek, 2026-12-03.
+- Revizyon 1 (R-10, plan 0020 risk 1; harun.ozdek, 2026-12-03): R-7/AC-7, Spec 0008 R-3 ile çelişiyordu;
+  `/health` yanıtı ayrıntı taşımaz, sebep yalnızca süreç loguna yazılır.
 
 ## Intent
 Log gönderen üçüncü taraf uygulamalar aynı anda çok sayıda log gönderebilir. AIHub bu logları hızlıca kabul etmeli
@@ -55,8 +57,8 @@ hiçbir log sessizce kaybolmaz. Bilerek yapılmayan: toplu (parti) işlemle yazm
   "sonra yeniden dene" yanıtı alır (Spec 0001 R-8). Yanıtta iç sistem ayrıntısı bulunmaz. Aracı geri gelince
   sonraki gönderimler backend yeniden başlatılmadan kabul edilir; kuyruktaki loglar da yazılmaya devam eder.
 - **R-6 Açılış:** Backend, RabbitMQ erişilemezken de açılır; panel ve diğer işlevler çalışır.
-- **R-7 Sağlık:** `/health` RabbitMQ'ya erişilemiyorsa sağlıksız döner ve sebebin RabbitMQ olduğunu söyler.
-  Redis artık `/health`'te denetlenmez.
+- **R-7 Sağlık:** `/health` RabbitMQ'ya erişilemiyorsa sağlıksız döner. Yanıt ayrıntı taşımaz (Spec 0008 R-3);
+  sebep yalnızca süreç loguna yazılır. Redis artık `/health`'te denetlenmez.
 - **R-8 Zorunlu ayar:** RabbitMQ ayar bölümü yoksa ya da kapalıysa backend açılışta, log kabulünün RabbitMQ
   gerektirdiğini söyleyen bir hatayla durur. Geçersiz alan davranışı Spec 0019 R-7'deki gibidir. Hata
   mesajı şifreyi içermez.
@@ -102,8 +104,8 @@ none — no user interface. Panelde değişen bir şey yoktur.
 - [ ] AC-6 — RabbitMQ durdurulmuşken gönderim "sonra yeniden dene" yanıtı alır; yanıtta iç ayrıntı ve şifre
   yoktur ve veritabanına kayıt eklenmez. RabbitMQ yeniden başlatılınca sonraki gönderim backend yeniden
   başlatılmadan kabul edilir ve yazılır. (R-5, R-11)
-- [ ] AC-7 — Backend RabbitMQ kapalıyken açılır. Bu durumda `/health` sağlıksız döner ve RabbitMQ'yu sebep
-  gösterir. RabbitMQ çalışırken ve Redis kapalıyken `/health` sağlıklı döner. (R-6, R-7)
+- [ ] AC-7 — Backend RabbitMQ kapalıyken açılır. Bu durumda `/health` sağlıksız döner ve yanıt ayrıntı
+  taşımaz. RabbitMQ çalışırken ve Redis kapalıyken `/health` sağlıklı döner. (R-6, R-7)
 - [ ] AC-8 — RabbitMQ ayar bölümü yokken ve RabbitMQ kapalıyken açılış, log kabulünün RabbitMQ gerektirdiğini
   söyleyen ve şifre değerini içermeyen bir hatayla durur. (R-8, R-11)
 - [ ] AC-9 — Açılışta Redis Stream'de hem okunmamış hem de onaylanmamış loglar varsa, bunların her biri

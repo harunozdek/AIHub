@@ -78,7 +78,13 @@ internal sealed class RabbitMqLogConsumer(
         // için yalnızca kapanışı beklemek tüketimi sessizce durdururdu; tüketici yeniden kurulur (review 1, F-1).
         consumer.UnregisteredAsync += (_, _) =>
         {
-            logger.LogWarning("RabbitMQ tüketicisi aracı tarafından iptal edildi (ör. kuyruk silindi); yeniden kurulacak.");
+            // Kanal kapanırken (normal kapanış, bağlantı kopması) istemci de bu olayı tetikler; o durumda neden kapanıştır
+            // ve ayrıca loglanır. Uyarı yalnızca kanal açıkken gelen gerçek iptal için yazılır (review 2, NIT-1).
+            if (channel.IsOpen)
+            {
+                logger.LogWarning("RabbitMQ tüketicisi aracı tarafından iptal edildi (ör. kuyruk silindi); yeniden kurulacak.");
+            }
+
             broken.TrySetResult();
             return Task.CompletedTask;
         };

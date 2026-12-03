@@ -188,6 +188,28 @@ public sealed class RabbitMqKuyrukTestleri(ContainerFixture containers)
             $"Kuyruk silindikten sonra tüketici yazmayı sürdürmedi. {await TestVerisi.KuyrukDurumuAsync(containers, kuyruk)}");
     }
 
+    /// <summary>Review 2, NIT-1: "aracı iptal etti" uyarısı normal kapanışta yazılmamalı (yanıltıcı log).</summary>
+    [Fact]
+    public async Task Normal_kapanista_tuketici_iptal_uyarisi_yazilmaz()
+    {
+        var servis = TestVerisi.YeniServisAdi();
+        var kayitlar = new BellekLogSaglayici();
+        await using (var temel = new AIHubFactory(containers)
+        {
+            QueueName = YeniKuyruk(),
+            TestServices = s => s.AddSingleton<ILoggerProvider>(kayitlar),
+        })
+        {
+            await using var factory = temel.WithWebHostBuilder(b => b.ConfigureLogging(l => l.AddFilter<BellekLogSaglayici>(null, LogLevel.Trace)));
+            var client = factory.CreateClient();
+            client.DefaultRequestHeaders.Add("X-Api-Key", await TestVerisi.AnahtarEkleAsync(containers, servis));
+            Assert.Equal(HttpStatusCode.Accepted, (await client.GonderAsync(new { level = "Info", message = "kapanis" })).StatusCode);
+            Assert.True(await TestVerisi.BekleAsync(async () => (await TestVerisi.KayitlariOkuAsync(containers, servis)).Count == 1, Kisa));
+        }
+
+        Assert.DoesNotContain(kayitlar.Satirlar, s => s.Contains("aracı tarafından iptal edildi", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task AC6_Araci_yanit_vermezse_yaklasik_2_sn_icinde_503_alir()
     {

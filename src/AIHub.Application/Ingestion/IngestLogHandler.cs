@@ -7,8 +7,8 @@ namespace AIHub.Application.Ingestion;
 
 /// <summary>
 /// Gönderimi kabul eder: maskeler, LogEntry'yi oluşturur, kuyruğa yazar ve kayıt kimliğini döner.
-/// Kalıcı depoyu beklemez (BR-1). Maskeleme kuyruktan ÖNCE yapılır: maskelenmemiş veri Redis'e de
-/// yazılmaz (docs/domain.md, invariant).
+/// Kalıcı depoyu beklemez (BR-1). Maskeleme kuyruktan ÖNCE yapılır: maskelenmemiş veri kuyruğa
+/// (RabbitMQ, Spec 0020) da yazılmaz (docs/domain.md, invariant).
 /// </summary>
 public sealed class IngestLogHandler(ILogQueue queue, IClock clock)
 {

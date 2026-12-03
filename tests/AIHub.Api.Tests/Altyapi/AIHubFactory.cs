@@ -31,7 +31,7 @@ public sealed class AIHubFactory(ContainerFixture containers) : WebApplicationFa
     public bool MonitoringEnabled { get; init; }
 
     /// <summary>
-    /// Anahtar kullanımı boşaltıcısı (Spec 0018). Varsayılan kapalı: testler paylaşılan veritabanı ve stream'de çalışır;
+    /// Anahtar kullanımı boşaltıcısı (Spec 0018). Varsayılan kapalı: testler paylaşılan veritabanı ve kuyrukta çalışır;
     /// bir testin boşaltması başka bir testin tüketicisine AIHub.Api bağlantı kaydı düşürmemeli (0018 review 1 N-3).
     /// Gereken test açar ya da boşaltmayı elle çağırır.
     /// </summary>

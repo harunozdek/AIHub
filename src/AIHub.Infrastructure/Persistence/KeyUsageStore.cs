@@ -60,8 +60,8 @@ internal sealed class KeyUsageStore(IDbContextFactory<AIHubDbContext> contexts, 
             // kaydı zaten yazılmış başka bir anahtarın işaretini geri almaz (0018 review 1 F-1: yoksa o anahtar sonraki
             // boşaltmada ikinci kez "bağlandı" yazardı). Yazılamayan anahtar işaretsiz kalır, sonraki boşaltmada denenir.
             // Kuyruğa yazmaya başlandıktan sonra iptal dikkate alınmaz: kayıt yazılıp işlem kapanış iptaliyle geri alınsaydı,
-            // kapanıştaki son boşaltma kaydı ikinci kez yazardı (0018 review 1 F-2). Kalan adımlar kısadır, Redis ve
-            // PostgreSQL zaman aşımlarıyla sınırlıdır.
+            // kapanıştaki son boşaltma kaydı ikinci kez yazardı (0018 review 1 F-2). Kalan adımlar kısadır, kuyruk yayın
+            // süresi (Ingestion:PublishTimeout, Spec 0020) ve PostgreSQL zaman aşımlarıyla sınırlıdır.
             var marked = new List<Guid>();
             foreach (var (id, serviceName) in candidates)
             {

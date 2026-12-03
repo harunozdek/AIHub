@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using AIHub.Application.Ingestion;
 using AIHub.Infrastructure.Queue;
 using Microsoft.Extensions.DependencyInjection;
@@ -30,8 +31,18 @@ internal sealed class RabbitMqLogConsumer(
         {
             try
             {
+                var started = Stopwatch.GetTimestamp();
                 await ConsumeUntilBrokenAsync(stoppingToken);
-                retryDelay = _options.PollInterval;
+
+                // Kısa ömürlü oturumlardan sonra da artan aralıkla beklenir: kanalı her seferinde kıran bir durum
+                // gecikmesiz bir yeniden bağlanma döngüsü ve log seli üretmesin (review 1, N-3).
+                if (Stopwatch.GetElapsedTime(started) > _options.MaxRetryDelay)
+                {
+                    retryDelay = _options.PollInterval;
+                }
+
+                await Task.Delay(retryDelay, stoppingToken);
+                retryDelay = TimeSpan.FromTicks(Math.Min(retryDelay.Ticks * 2, _options.MaxRetryDelay.Ticks));
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

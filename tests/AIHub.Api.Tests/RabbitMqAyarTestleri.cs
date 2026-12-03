@@ -116,6 +116,49 @@ public sealed class RabbitMqAyarTestleri
         Assert.Null(bolum["Password"]);
     }
 
+    [Fact]
+    public void Spec0021_AC7_Ayar_verilmezse_parti_ve_sinir_varsayilanlari_200_250ms_1000000()
+    {
+        var varsayilan = new AIHub.Infrastructure.Queue.IngestionOptions();
+
+        Assert.Equal(200, varsayilan.BatchSize);
+        Assert.Equal(TimeSpan.FromMilliseconds(250), varsayilan.BatchMaxWait);
+        Assert.Equal(1_000_000, varsayilan.MaxQueueLength);
+        Assert.True(varsayilan.PrefetchCount >= varsayilan.BatchSize);
+        Assert.Empty(varsayilan.InvalidFields());
+        // Varsayılanlarla kayıt hatasız tamamlanır.
+        Kaydet(Gecerli());
+    }
+
+    [Theory]
+    [InlineData("BatchSize", "0")]
+    [InlineData("BatchSize", "-1")]
+    [InlineData("BatchMaxWait", "00:00:00")]
+    [InlineData("BatchMaxWait", "-00:00:01")]
+    [InlineData("MaxQueueLength", "0")]
+    [InlineData("MaxQueueLength", "-5")]
+    public void Spec0021_AC7_Sifir_ya_da_negatif_deger_acilisi_alan_adiyla_durdurur(string alan, string deger)
+    {
+        var ayarlar = Gecerli();
+        ayarlar[$"Ingestion:{alan}"] = deger;
+
+        var hata = Assert.Throws<InvalidOperationException>(() => Kaydet(ayarlar));
+
+        Assert.Contains($"Ingestion:{alan}", hata.Message);
+    }
+
+    [Fact]
+    public void Spec0021_Prefetch_parti_boyutundan_kucukse_acilis_durur()
+    {
+        var ayarlar = Gecerli();
+        ayarlar["Ingestion:BatchSize"] = "300";
+        ayarlar["Ingestion:PrefetchCount"] = "100";
+
+        var hata = Assert.Throws<InvalidOperationException>(() => Kaydet(ayarlar));
+
+        Assert.Contains("Ingestion:PrefetchCount", hata.Message);
+    }
+
     [Theory]
     [InlineData("Host", "", "RabbitMq:Host")]
     [InlineData("Host", "   ", "RabbitMq:Host")]

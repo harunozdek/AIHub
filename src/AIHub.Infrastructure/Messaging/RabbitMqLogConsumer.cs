@@ -64,7 +64,7 @@ internal sealed class RabbitMqLogConsumer(
         await using var connection = await factory.CreateConnectionAsync("AIHub.Api.consumer", stoppingToken);
         await using var channel = await connection.CreateChannelAsync(LogQueueTopology.ConfirmedChannel, stoppingToken);
         await LogQueueTopology.DeclareAsync(channel, _options, stoppingToken);
-        await channel.BasicQosAsync(prefetchSize: 0, prefetchCount: _options.PrefetchCount, global: false, stoppingToken);
+        await channel.BasicQosAsync(prefetchSize: 0, prefetchCount: (ushort)_options.PrefetchCount, global: false, stoppingToken);
 
         var broken = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         channel.ChannelShutdownAsync += (_, _) =>

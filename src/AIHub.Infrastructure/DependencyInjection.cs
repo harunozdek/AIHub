@@ -103,6 +103,13 @@ public static class DependencyInjection
         }
 
         var ingestion = configuration.GetSection(IngestionOptions.SectionName).Get<IngestionOptions>() ?? new IngestionOptions();
+        var invalidIngestion = ingestion.InvalidFields();
+        if (invalidIngestion.Count > 0)
+        {
+            // Spec 0021, R-6: parti ve kuyruk sınırı ayarları açılışta doğrulanır.
+            throw new InvalidOperationException($"{IngestionOptions.SectionName} yapılandırması geçersiz: {string.Join(", ", invalidIngestion)}.");
+        }
+
         services.AddSingleton<IConnectionFactory>(rabbitMq.CreateFactory(ingestion.PublishTimeout));
         services.AddSingleton<RabbitMqConnection>();
         services.AddSingleton<ILogQueue, RabbitMqLogQueue>();

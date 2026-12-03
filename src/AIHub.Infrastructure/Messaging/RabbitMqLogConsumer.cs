@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using System.Threading.Channels;
 using AIHub.Application.Ingestion;
+using AIHub.Domain.Logs;
 using AIHub.Infrastructure.Queue;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -11,10 +13,16 @@ using RabbitMQ.Client.Events;
 namespace AIHub.Infrastructure.Messaging;
 
 /// <summary>
-/// RabbitMQ kuyruğundan okuyup kalıcı depoya yazar (Spec 0020, ADR 0004). Kayıpsızlık şuna dayanır: bir mesaj
-/// yalnızca depo yazımı ya da ölü mesaj kuyruğuna onaylı yayın bittikten sonra onaylanır (ack). Onaylanmamış mesaj,
-/// kanal kapanınca (yeniden başlatma, bağlantı kopması) aracıda kuyruğa geri döner ve yeniden teslim edilir;
-/// depo idempotent olduğu için ikinci satır oluşmaz (R-2, R-3).
+/// RabbitMQ kuyruğundan partiler hâlinde okuyup kalıcı depoya yazar (Spec 0020, Spec 0021, ADR 0004).
+/// <list type="bullet">
+/// <item>Teslim geri çağrısı mesajı yalnızca oturumun iç kuyruğuna koyar. Kanalı (yayın, ack) yalnızca parti döngüsü
+/// kullanır.</item>
+/// <item>Parti <see cref="IngestionOptions.BatchSize"/>'a ulaşınca ya da ilk mesajından
+/// <see cref="IngestionOptions.BatchMaxWait"/> geçince işlenir ve tek işlemde yazılır (R-1, R-2).</item>
+/// <item>Kayıpsızlık: parti ancak depo yazımı ve ölü mesaj yayınları bittikten sonra tek bir toplu ack
+/// (<c>multiple</c>) ile onaylanır. Onaylanmamış mesajlar kanal kapanınca aracıda kuyruğa döner ve yeniden teslim
+/// edilir; depo idempotent olduğu için ikinci satır oluşmaz (R-3).</item>
+/// </list>
 /// </summary>
 internal sealed class RabbitMqLogConsumer(
     IConnectionFactory factory,
@@ -23,6 +31,9 @@ internal sealed class RabbitMqLogConsumer(
     ILogger<RabbitMqLogConsumer> logger) : BackgroundService
 {
     private readonly IngestionOptions _options = options.Value;
+
+    /// <summary>Teslim edilen mesajın parti döngüsüne geçen kopyası; gövde geri çağrı bitince geçersiz olur.</summary>
+    private sealed record Teslim(ulong Tag, string? MessageId, byte[] Body);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -35,7 +46,7 @@ internal sealed class RabbitMqLogConsumer(
                 await ConsumeUntilBrokenAsync(stoppingToken);
 
                 // Kısa ömürlü oturumlardan sonra da artan aralıkla beklenir: kanalı her seferinde kıran bir durum
-                // gecikmesiz bir yeniden bağlanma döngüsü ve log seli üretmesin (review 1, N-3).
+                // gecikmesiz bir yeniden bağlanma döngüsü ve log seli üretmesin (0020 review 1, N-3).
                 if (Stopwatch.GetElapsedTime(started) > _options.MaxRetryDelay)
                 {
                     retryDelay = _options.PollInterval;
@@ -58,7 +69,7 @@ internal sealed class RabbitMqLogConsumer(
         }
     }
 
-    /// <summary>Bağlanır, tüketir ve bağlantı ya da kanal kapanana dek bekler; kapanınca döner ve döngü yeniden kurar.</summary>
+    /// <summary>Bağlanır, tüketir ve bağlantı, kanal ya da parti döngüsü kırılana dek bekler; sonra döner ve döngü yeniden kurar.</summary>
     private async Task ConsumeUntilBrokenAsync(CancellationToken stoppingToken)
     {
         await using var connection = await factory.CreateConnectionAsync("AIHub.Api.consumer", stoppingToken);
@@ -73,13 +84,15 @@ internal sealed class RabbitMqLogConsumer(
             return Task.CompletedTask;
         };
 
+        // Oturuma ait iç kuyruk: prefetch onu zaten sınırlar. Oturum bitince içindekiler onaylanmadan bırakılır.
+        var inbox = Channel.CreateUnbounded<Teslim>(new UnboundedChannelOptions { SingleReader = true });
         var consumer = new AsyncEventingBasicConsumer(channel);
         // Aracı tüketiciyi kanal açıkken de iptal edebilir (ör. kuyruk silinince basic.cancel). Kanal kapanmadığı
-        // için yalnızca kapanışı beklemek tüketimi sessizce durdururdu; tüketici yeniden kurulur (review 1, F-1).
+        // için yalnızca kapanışı beklemek tüketimi sessizce durdururdu; tüketici yeniden kurulur (0020 review 1, F-1).
         consumer.UnregisteredAsync += (_, _) =>
         {
             // Kanal kapanırken (normal kapanış, bağlantı kopması) istemci de bu olayı tetikler; o durumda neden kapanıştır
-            // ve ayrıca loglanır. Uyarı yalnızca kanal açıkken gelen gerçek iptal için yazılır (review 2, NIT-1).
+            // ve ayrıca loglanır. Uyarı yalnızca kanal açıkken gelen gerçek iptal için yazılır (0020 review 2, NIT-1).
             if (channel.IsOpen)
             {
                 logger.LogWarning("RabbitMQ tüketicisi aracı tarafından iptal edildi (ör. kuyruk silindi); yeniden kurulacak.");
@@ -88,54 +101,140 @@ internal sealed class RabbitMqLogConsumer(
             broken.TrySetResult();
             return Task.CompletedTask;
         };
-        consumer.ReceivedAsync += async (_, delivery) =>
+        consumer.ReceivedAsync += (_, delivery) =>
         {
-            try
-            {
-                await HandleAsync(channel, delivery, stoppingToken);
-            }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-            {
-                // Kapanış: mesaj onaylanmadı, kanal kapanınca aracıda kuyruğa döner.
-            }
-            catch (Exception ex)
-            {
-                // Onaylanamayan mesaj kanalda takılı kalmasın: kanal yeniden kurulur, mesaj yeniden teslim edilir.
-                logger.LogWarning(ex, "Mesaj {MessageId} işlenemedi; kanal yeniden kurulacak.", delivery.BasicProperties.MessageId);
-                broken.TrySetResult();
-            }
+            inbox.Writer.TryWrite(new Teslim(delivery.DeliveryTag, delivery.BasicProperties.MessageId, delivery.Body.ToArray()));
+            return Task.CompletedTask;
         };
 
-        await channel.BasicConsumeAsync(_options.QueueName, autoAck: false, consumer, stoppingToken);
-        await broken.Task.WaitAsync(stoppingToken);
-        logger.LogWarning("RabbitMQ tüketim oturumu bitti ({Reason}); yeniden bağlanılacak.", channel.CloseReason?.ReplyText ?? "tüketici iptal edildi");
-    }
-
-    private async Task HandleAsync(IChannel channel, BasicDeliverEventArgs delivery, CancellationToken stoppingToken)
-    {
-        // Gövde yalnızca bu çağrı süresince geçerlidir; ölü mesaja yayın için kopyalanır.
-        var body = delivery.Body.ToArray();
-        var entry = QueuedMessages.TryDecode(body);
-
-        if (entry is null)
+        using var session = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+        var batches = RunBatchesAsync(channel, inbox.Reader, session.Token);
+        try
         {
-            // Okunamayan mesaj kuyruğu tıkamasın; incelenmek üzere ölü mesaj kuyruğuna taşınır (R-4).
-            await DeadLetterAsync(channel, delivery, body, "çözülemedi", stoppingToken);
+            await channel.BasicConsumeAsync(_options.QueueName, autoAck: false, consumer, stoppingToken);
+            await Task.WhenAny(broken.Task, batches).WaitAsync(stoppingToken);
+            if (batches.IsFaulted)
+            {
+                // Onaylanamayan parti kanalda takılı kalmasın: kanal yeniden kurulur, parti yeniden teslim edilir.
+                logger.LogWarning(batches.Exception?.GetBaseException(), "Parti işlenemedi; kanal yeniden kurulacak.");
+            }
+            else
+            {
+                logger.LogWarning("RabbitMQ tüketim oturumu bitti ({Reason}); yeniden bağlanılacak.",
+                    channel.CloseReason?.ReplyText ?? "tüketici iptal edildi");
+            }
         }
-        else
+        finally
         {
-            await PersistWithRetryAsync(channel, delivery, body, entry, stoppingToken);
+            // Parti döngüsü kanal kapanmadan durdurulur; yarım parti onaylanmaz ve aracıda kuyruğa döner (plan 0021, risk 7).
+            inbox.Writer.TryComplete();
+            await session.CancelAsync();
+            await batches.ContinueWith(_ => { }, TaskScheduler.Default);
         }
-
-        await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, stoppingToken);
     }
 
     /// <summary>
-    /// Geçici depo hatasında mesaj onaylanmadan elde tutulur ve artan aralıkla yeniden denenir (plan 0020, risk 5):
-    /// depo yokken yeni mesaj çekmenin anlamı yoktur ve geri kuyruğa koyma döngüsü aracıyı boşuna meşgul eder.
+    /// İlk mesajı bekler; sonra parti <see cref="IngestionOptions.BatchSize"/>'a ulaşana ya da ilk mesajdan
+    /// <see cref="IngestionOptions.BatchMaxWait"/> geçene dek toplar ve işler (R-1, R-2).
     /// </summary>
-    private async Task PersistWithRetryAsync(
-        IChannel channel, BasicDeliverEventArgs delivery, byte[] body, Domain.Logs.LogEntry entry, CancellationToken stoppingToken)
+    private async Task RunBatchesAsync(IChannel channel, ChannelReader<Teslim> inbox, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            var batch = new List<Teslim> { await inbox.ReadAsync(cancellationToken) };
+            using (var wait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+            {
+                wait.CancelAfter(_options.BatchMaxWait);
+                try
+                {
+                    while (batch.Count < _options.BatchSize)
+                    {
+                        if (inbox.TryRead(out var next))
+                        {
+                            batch.Add(next);
+                        }
+                        else if (!await inbox.WaitToReadAsync(wait.Token))
+                        {
+                            break;
+                        }
+                    }
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    // Bekleme süresi doldu: eldekiler yazılır.
+                }
+            }
+
+            await ProcessBatchAsync(channel, batch, cancellationToken);
+        }
+    }
+
+    private async Task ProcessBatchAsync(IChannel channel, List<Teslim> batch, CancellationToken cancellationToken)
+    {
+        var valid = new List<(Teslim Delivery, LogEntry Entry)>(batch.Count);
+        foreach (var delivery in batch)
+        {
+            if (QueuedMessages.TryDecode(delivery.Body) is { } entry)
+            {
+                valid.Add((delivery, entry));
+            }
+            else
+            {
+                // Okunamayan mesaj partiyi tıkamasın; incelenmek üzere ölü mesaj kuyruğuna taşınır (R-4).
+                await DeadLetterAsync(channel, delivery, "çözülemedi", cancellationToken);
+            }
+        }
+
+        await PersistBatchWithRetryAsync(channel, valid, cancellationToken);
+
+        // Teslim sırası korunur: son etiketle verilen toplu ack partideki bütün mesajları onaylar (plan 0021, risk 4).
+        await channel.BasicAckAsync(batch[^1].Tag, multiple: true, cancellationToken);
+    }
+
+    /// <summary>
+    /// Parti tek işlemde yazılır. Geçici depo hatasında parti onaylanmadan elde tutulur ve bütünüyle artan aralıkla
+    /// yeniden denenir (R-3; plan 0020, risk 5). Kalıcı veri hatasında hangi kaydın bozuk olduğu bilinmez: parti tek
+    /// tek yazılır ve yalnızca reddedilen kayıt ölü mesaja gider (R-4; plan 0021, risk 5).
+    /// </summary>
+    private async Task PersistBatchWithRetryAsync(
+        IChannel channel, List<(Teslim Delivery, LogEntry Entry)> valid, CancellationToken cancellationToken)
+    {
+        if (valid.Count == 0)
+        {
+            return;
+        }
+
+        var retryDelay = _options.PollInterval;
+        while (true)
+        {
+            try
+            {
+                await using var scope = scopeFactory.CreateAsyncScope();
+                await scope.ServiceProvider.GetRequiredService<PersistLogHandler>()
+                    .HandleBatchAsync(valid.Select(v => v.Entry).ToArray(), cancellationToken);
+                return;
+            }
+            catch (Exception ex) when (QueuedMessages.IsPermanentDataError(ex))
+            {
+                logger.LogWarning(ex, "{Count} kayıtlık parti kalıcı bir veri hatası yüzünden yazılamadı; kayıtlar tek tek yazılacak.", valid.Count);
+                foreach (var (delivery, entry) in valid)
+                {
+                    await PersistOneWithRetryAsync(channel, delivery, entry, cancellationToken);
+                }
+
+                return;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                logger.LogWarning(ex, "{Count} kayıtlık parti depoya yazılamadı; {Delay} sonra yeniden denenecek. Mesajlar onaylanmadan bekler.",
+                    valid.Count, retryDelay);
+                await Task.Delay(retryDelay, cancellationToken);
+                retryDelay = TimeSpan.FromTicks(Math.Min(retryDelay.Ticks * 2, _options.MaxRetryDelay.Ticks));
+            }
+        }
+    }
+
+    private async Task PersistOneWithRetryAsync(IChannel channel, Teslim delivery, LogEntry entry, CancellationToken cancellationToken)
     {
         var retryDelay = _options.PollInterval;
         while (true)
@@ -143,40 +242,39 @@ internal sealed class RabbitMqLogConsumer(
             try
             {
                 await using var scope = scopeFactory.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<PersistLogHandler>().HandleAsync(entry, stoppingToken);
+                await scope.ServiceProvider.GetRequiredService<PersistLogHandler>().HandleAsync(entry, cancellationToken);
                 return;
             }
             catch (Exception ex) when (QueuedMessages.IsPermanentDataError(ex))
             {
-                // Depo bu kaydı hiçbir denemede kabul etmeyecek; arkasındakileri durdurmasın (R-4).
-                logger.LogError(ex, "Mesaj {MessageId} depoya yazılamaz.", delivery.BasicProperties.MessageId);
-                await DeadLetterAsync(channel, delivery, body, "depo reddetti", stoppingToken);
+                // Depo bu kaydı hiçbir denemede kabul etmeyecek; partinin geri kalanını durdurmasın (R-4).
+                logger.LogError(ex, "Mesaj {MessageId} depoya yazılamaz.", delivery.MessageId);
+                await DeadLetterAsync(channel, delivery, "depo reddetti", cancellationToken);
                 return;
             }
-            catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 logger.LogWarning(ex, "Kayıt depoya yazılamadı; {Delay} sonra yeniden denenecek. Mesaj onaylanmadan bekler.", retryDelay);
-                await Task.Delay(retryDelay, stoppingToken);
+                await Task.Delay(retryDelay, cancellationToken);
                 retryDelay = TimeSpan.FromTicks(Math.Min(retryDelay.Ticks * 2, _options.MaxRetryDelay.Ticks));
             }
         }
     }
 
     /// <summary>
-    /// Ölü mesaj kuyruğuna onaylı yayın; asıl mesaj ancak bundan sonra onaylanır, böylece taşıma sırasında da mesaj
-    /// kaybolmaz (ADR 0004).
+    /// Ölü mesaj kuyruğuna onaylı yayın; asıl mesaj ancak partinin ack'iyle onaylanır, böylece taşıma sırasında da
+    /// mesaj kaybolmaz (ADR 0004).
     /// </summary>
-    private async Task DeadLetterAsync(
-        IChannel channel, BasicDeliverEventArgs delivery, byte[] body, string reason, CancellationToken stoppingToken)
+    private async Task DeadLetterAsync(IChannel channel, Teslim delivery, string reason, CancellationToken cancellationToken)
     {
-        logger.LogError("Mesaj {MessageId} ölü mesaj kuyruğuna taşındı: {Reason}.", delivery.BasicProperties.MessageId, reason);
+        logger.LogError("Mesaj {MessageId} ölü mesaj kuyruğuna taşındı: {Reason}.", delivery.MessageId, reason);
         var headers = new Dictionary<string, object?> { [LogQueueTopology.ReasonHeader] = reason };
         await channel.BasicPublishAsync(
             exchange: "",
             routingKey: _options.DeadLetterQueueName,
             mandatory: true,
-            basicProperties: LogQueueTopology.PersistentMessage(delivery.BasicProperties.MessageId, headers),
-            body: body,
-            cancellationToken: stoppingToken);
+            basicProperties: LogQueueTopology.PersistentMessage(delivery.MessageId, headers),
+            body: delivery.Body,
+            cancellationToken: cancellationToken);
     }
 }

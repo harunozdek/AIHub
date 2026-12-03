@@ -18,6 +18,13 @@ public sealed class DayaniklilikTestleri(ContainerFixture containers)
 
     private static string YeniKuyruk() => "aihub.logs.test-" + Guid.NewGuid().ToString("N")[..8];
 
+    /// <summary>Spec 0021: mesajlar birden çok partiye düşsün; kayıpsızlık parti sınırlarında da sınanır (AC-4, AC-5).</summary>
+    private static readonly IReadOnlyDictionary<string, string?> KucukParti = new Dictionary<string, string?>
+    {
+        ["Ingestion:BatchSize"] = "1",
+        ["Ingestion:PrefetchCount"] = "4",
+    };
+
     [Fact]
     public async Task AC3_Veritabani_erisilemezken_kabul_edilenler_geri_gelince_birer_kez_yazilir()
     {
@@ -38,7 +45,7 @@ public sealed class DayaniklilikTestleri(ContainerFixture containers)
         // Dondurulmuş container'ın port eşlemesi okunamaz: bağlantı dizesi önceden alınır.
         var postgres = containers.Postgres.GetConnectionString();
         await containers.Postgres.PauseAsync(Ct);
-        var tuketici = new AIHubFactory(containers) { MigrateOnStartup = false, PostgresConnectionOverride = postgres, QueueName = kuyruk };
+        var tuketici = new AIHubFactory(containers) { MigrateOnStartup = false, PostgresConnectionOverride = postgres, QueueName = kuyruk, Settings = KucukParti };
         try
         {
             _ = tuketici.CreateClient();
@@ -81,6 +88,7 @@ public sealed class DayaniklilikTestleri(ContainerFixture containers)
         await using (var ilk = new AIHubFactory(containers)
         {
             QueueName = kuyruk,
+            Settings = KucukParti,
             TestServices = s => s.AddScoped<ILogEntryRepository, HepBasarisizDepo>(),
         })
         {
@@ -97,7 +105,7 @@ public sealed class DayaniklilikTestleri(ContainerFixture containers)
 
         // 2) Süreç kapanınca onaylanmamış mesajlar aracıda kuyruğa döner; yeniden başlayan süreç ikisini de yazar.
         Assert.Equal(2, (await TestVerisi.KuyrukIcerigiAsync(containers, kuyruk)).Count);
-        await using var ikinci = new AIHubFactory(containers) { QueueName = kuyruk };
+        await using var ikinci = new AIHubFactory(containers) { QueueName = kuyruk, Settings = KucukParti };
         _ = ikinci.CreateClient();
 
         Assert.True(await TestVerisi.BekleAsync(async () => (await TestVerisi.KayitlariOkuAsync(containers, servis)).Count == 2, Uzun));

@@ -149,14 +149,21 @@ public static class TestVerisi
     }
 
     /// <summary>Kuyruğa doğrudan, kalıcı ve onaylı yayın (yeniden teslim ve bozuk mesaj senaryoları için).</summary>
-    public static async Task KuyrugaYayinlaAsync(ContainerFixture c, byte[] govde, string? messageId = null, string kuyruk = QueueName)
+    public static Task KuyrugaYayinlaAsync(ContainerFixture c, byte[] govde, string? messageId = null, string kuyruk = QueueName) =>
+        KuyrugaTopluYayinlaAsync(c, [(govde, messageId)], kuyruk);
+
+    /// <summary>Çok sayıda mesajı tek bağlantı ve kanaldan, sırayla, kalıcı ve onaylı yayınlar (Spec 0021 parti testleri).</summary>
+    public static async Task KuyrugaTopluYayinlaAsync(ContainerFixture c, IEnumerable<(byte[] Govde, string? MessageId)> mesajlar, string kuyruk = QueueName)
     {
         await using var baglanti = await c.RabbitMqBaglantisiAsync(CancellationToken.None);
         await using var kanal = await baglanti.CreateChannelAsync(
             new CreateChannelOptions(publisherConfirmationsEnabled: true, publisherConfirmationTrackingEnabled: true));
         await kanal.QueueDeclareAsync(kuyruk, durable: true, exclusive: false, autoDelete: false);
-        await kanal.BasicPublishAsync("", kuyruk, mandatory: true,
-            new BasicProperties { Persistent = true, MessageId = messageId, ContentType = "application/json" }, govde);
+        foreach (var (govde, messageId) in mesajlar)
+        {
+            await kanal.BasicPublishAsync("", kuyruk, mandatory: true,
+                new BasicProperties { Persistent = true, MessageId = messageId, ContentType = "application/json" }, govde);
+        }
     }
 
     /// <summary>Kuyruğu boşaltır; kuyruk yoksa bir şey yapmaz.</summary>

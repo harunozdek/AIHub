@@ -11,6 +11,8 @@
   ve E-2 (AC-9 ifadesi) işlendi; E-3 (ölçümün kararlılığı) ve E-4 (sınır yanıtının ayrımı) işlenmedi.
 - Design: yok — kullanıcı arayüzü yok.
 - Spec onayı: harun.ozdek, 2026-12-03.
+- Revizyon 1 (R-08, plan 0021 risk 1; harun.ozdek, 2026-12-03): sınır uygulamada, önbellekli derinlik denetimiyle
+  uygulanır; R-5'e "en çok ≤ 100 ms içinde gelenler kadar aşılabilir" notu eklendi.
 
 ## Intent
 Log gönderen üçüncü taraf uygulamalar aynı anda çok sayıda log gönderebilir. AIHub bu yükte logları hızlıca
@@ -47,7 +49,8 @@ gönderimi, Redis'in kaldırılması ve kalıcı hata sınıflarının genişlet
 - **R-5 Kuyruk üst sınırı:** Kuyrukta bekleyen log sayısı yapılandırılan sınıra ulaşmışsa (E-1: yalnızca henüz
   tüketiciye verilmemiş loglar sayılır; tüketicinin elinde onay bekleyenler sayılmaz) yeni gönderim kabul
   edilmez ve "sonra yeniden dene" yanıtı alır (Spec 0001 R-8). Yanıtta iç ayrıntı bulunmaz. Kuyruktaki loglar
-  silinmez. Kuyruk sınırın altına inince gönderimler yeniden kabul edilir.
+  silinmez. Kuyruk sınırın altına inince gönderimler yeniden kabul edilir. Sınır yaklaşıktır: en çok kısa bir
+  süre (≤ 100 ms) içinde gelen gönderimler kadar aşılabilir (Revizyon 1).
 - **R-6 Yapılandırma:** Parti boyutu, bekleme süresi ve kuyruk üst sınırı yapılandırılabilir. Varsayılanlar
   200 log, 250 ms ve 1.000.000 logdur. Geçersiz bir değer (sıfır ya da negatif) açılışı alan adını söyleyen
   bir hatayla durdurur.

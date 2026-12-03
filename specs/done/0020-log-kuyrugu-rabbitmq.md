@@ -1,6 +1,6 @@
 # Spec 0020 — Log kuyruğunun RabbitMQ'ya taşınması
 
-- Status: In progress
+- Status: Shipped
 - Mode: lite
 - Plan: `specs/plans/0020-plan.md`
 - Source: İstek "3. part uygulamalardan loglar api ye geldiğinde bu isteği kuyruğa al, çok fazla aynı anda log
@@ -91,41 +91,54 @@ none — no user interface. Panelde değişen bir şey yoktur.
 - **Split:** Önerildi ve kabul edildi: 0020 (taşıma) → 0021 (toplu yazma ve kuyruk sınırı).
 
 ## Acceptance criteria
-- [ ] AC-1 — Geçerli bir log gönderimi bugünkü yanıtı alır (202 ve kimlik) ve log veritabanında maskelenmiş
+- [x] AC-1 — Geçerli bir log gönderimi bugünkü yanıtı alır (202 ve kimlik) ve log veritabanında maskelenmiş
   haliyle bir kez bulunur. Log Redis Stream'e yazılmaz. 202 döndüğü anda log RabbitMQ'da kalıcı olarak
   bulunur. (R-1, R-2)
-- [ ] AC-2 — Aynı mesaj kuyruktan ikinci kez teslim edilirse veritabanında tek kayıt kalır. (R-2)
-- [ ] AC-3 — Veritabanı erişilemezken kabul edilen loglar, veritabanı geri gelince her biri tam olarak bir kez
+- [x] AC-2 — Aynı mesaj kuyruktan ikinci kez teslim edilirse veritabanında tek kayıt kalır. (R-2)
+- [x] AC-3 — Veritabanı erişilemezken kabul edilen loglar, veritabanı geri gelince her biri tam olarak bir kez
   yazılır. (R-3)
-- [ ] AC-4 — Kuyrukta yazılmamış loglar varken backend yeniden başlatılırsa ya da RabbitMQ yeniden başlatılırsa
+- [x] AC-4 — Kuyrukta yazılmamış loglar varken backend yeniden başlatılırsa ya da RabbitMQ yeniden başlatılırsa
   bu logların her biri sonunda veritabanında bir kez bulunur. (R-3)
-- [ ] AC-5 — Okunamayan bir mesaj ve kalıcı veri hatası veren bir log ölü mesaj yerine taşınır, hata kaydı
+- [x] AC-5 — Okunamayan bir mesaj ve kalıcı veri hatası veren bir log ölü mesaj yerine taşınır, hata kaydı
   yazılır; arkalarından gelen geçerli loglar yazılır. (R-4)
-- [ ] AC-6 — RabbitMQ durdurulmuşken gönderim "sonra yeniden dene" yanıtı alır; yanıtta iç ayrıntı ve şifre
+- [x] AC-6 — RabbitMQ durdurulmuşken gönderim "sonra yeniden dene" yanıtı alır; yanıtta iç ayrıntı ve şifre
   yoktur ve veritabanına kayıt eklenmez. RabbitMQ yeniden başlatılınca sonraki gönderim backend yeniden
   başlatılmadan kabul edilir ve yazılır. (R-5, R-11)
-- [ ] AC-7 — Backend RabbitMQ kapalıyken açılır. Bu durumda `/health` sağlıksız döner ve yanıt ayrıntı
+- [x] AC-7 — Backend RabbitMQ kapalıyken açılır. Bu durumda `/health` sağlıksız döner ve yanıt ayrıntı
   taşımaz. RabbitMQ çalışırken ve Redis kapalıyken `/health` sağlıklı döner. (R-6, R-7)
-- [ ] AC-8 — RabbitMQ ayar bölümü yokken ve RabbitMQ kapalıyken açılış, log kabulünün RabbitMQ gerektirdiğini
+- [x] AC-8 — RabbitMQ ayar bölümü yokken ve RabbitMQ kapalıyken açılış, log kabulünün RabbitMQ gerektirdiğini
   söyleyen ve şifre değerini içermeyen bir hatayla durur. (R-8, R-11)
-- [ ] AC-9 — Açılışta Redis Stream'de hem okunmamış hem de onaylanmamış loglar varsa, bunların her biri
+- [x] AC-9 — Açılışta Redis Stream'de hem okunmamış hem de onaylanmamış loglar varsa, bunların her biri
   veritabanına bir kez yazılır ve Redis'ten silinir; dead-letter kayıtları yerinde kalır. Redis
   erişilemezken açılış ve log kabulü çalışır. (R-9)
-- [ ] AC-10 — Spec 0018'in ilk bağlantı kaydı ve "Son log alınma" testleri yeni yolla değişmeden geçer;
+- [x] AC-10 — Spec 0018'in ilk bağlantı kaydı ve "Son log alınma" testleri yeni yolla değişmeden geçer;
   mevcut testlerin tamamı geçer. (R-10)
 
 ## Definition of Done
-- [ ] Every acceptance criterion mapped to proof (test or reproducible observation)
-- [ ] `scripts/check` green
-- [ ] Independent review done; real findings fixed, noise rejected with written rationale
-- [ ] Docs / ADRs updated if behavior or architecture changed
-- [ ] Spec moved to `specs/done/` (it becomes immutable there)
+- [x] Every acceptance criterion mapped to proof (test or reproducible observation)
+- [x] `scripts/check` green
+- [x] Independent review done; real findings fixed, noise rejected with written rationale
+- [x] Docs / ADRs updated if behavior or architecture changed
+- [x] Spec moved to `specs/done/` (it becomes immutable there)
 
 ## Scorecard (fill at ship — honest numbers make the process improvable)
 | Metric | Value |
 |---|---|
-| Spec revisions | |
-| Fix rounds | |
-| Review findings: real / noise | |
-| Regressions introduced | |
-| Bugs escaped to production | |
+| Spec revisions | 1 (Revizyon 1, R-10: `/health` yanıtı ayrıntı taşımaz; Spec 0008 R-3 ile çelişki giderildi) |
+| Fix rounds | 2 |
+| Review findings: real / noise | 8 / 3. R1 real: F-1, F-2, F-3, F-4, N-1, N-2, N-3; R1 noise: N-4, N-5. R2 real: NIT-1 (investigate ile doğrulandı). R3 noise: test nit'i. |
+| Regressions introduced | 0 |
+| Bugs escaped to production | 0 |
+
+## VERIFY ve ship kararları (harun.ozdek, 2026-12-03)
+Ayrıntılı triage kayıtları için plana bakın: `specs/plans/0020-plan.md`, "Review 1/2 triage" ve "Review 3" bölümleri.
+
+- **Kanıt:** HEAD a220dd3'te tam check `CHECK GREEN (full, 9 steps, 1200 s)`: entegrasyon 267, e2e 138. Sonraki commit'ler yalnızca plan ve spec belgelerini değiştirdi.
+- **Testlerin gerçek kanıt olduğu, kod kasıtlı olarak bozularak doğrulandı (geçici kopyada, commit'lenmedi):**
+  - Mesajlar kalıcı olmayan hale getirildi → `AC1_202_dondugunde…` ve `AC4_RabbitMQ_yeniden_baslarsa…` kırmızıya döndü.
+  - Geçici depo hatasında mesaj onaylatıldı → `AC4_Backend_…` kırmızıya döndü.
+- **G-1 (kabul, kanıt sınırı):** AC-3 testi veritabanını duraklatıyor. Bu durumda yazma askıda kalır ve DB geri gelince tamamlanır. "Hata → mesajı onaylamadan yeniden dene" yolunu AC-4 backend testi kanıtlıyor. İki test birlikte AC-3'ün davranışını kapsıyor.
+- **İzlenecekler (Spec 0021 ve sonrası):**
+  - Toplu işlemle yazma, 1.000 log/sn hedefi ve kuyruk üst sınırı.
+  - Yalnızca SQLSTATE 22'nin kalıcı hata sayılması (review 1 N-5).
+  - Redis'in tamamen kaldırılması (CHANGE).

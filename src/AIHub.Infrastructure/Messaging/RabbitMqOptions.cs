@@ -52,7 +52,7 @@ public sealed class RabbitMqOptions
 
     /// <summary>
     /// Bağlantı fabrikası. Otomatik kurtarma kapalıdır: kopan bağlantıyı yayıncı bir sonraki gönderimde, tüketici
-    /// kendi döngüsünde yeniden kurar (plan 0020). Böylece yarım kalmış bir kanal sessizce beklemez.
+    /// kendi döngüsünde yeniden kurar (plan 0020, sapma D-9). Böylece yarım kalmış bir kanal sessizce beklemez.
     /// </summary>
     public ConnectionFactory CreateFactory(TimeSpan connectTimeout) => new()
     {

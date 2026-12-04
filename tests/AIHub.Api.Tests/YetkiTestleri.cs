@@ -23,9 +23,27 @@ public sealed class YetkiTestleri(ContainerFixture containers) : IAsyncLifetime
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    /// <summary>
+    /// Sınıfın testleri tek bir boş veritabanını paylaşır: xUnit her test için yeni örnek oluşturur ve her yeni
+    /// veritabanı Npgsql'de ayrı bir bağlantı havuzu açar; test başına veritabanı PostgreSQL'in bağlantı sınırını
+    /// doldururdu (53300). Testler yalnızca kendi oluşturduğu rol ve kullanıcılara dayanır.
+    /// </summary>
+    private static readonly SemaphoreSlim OrtakKilit = new(1, 1);
+    private static string? _ortakBaglanti;
+
     public async ValueTask InitializeAsync()
     {
-        _baglanti = await TestVerisi.BosVeritabaniAsync(containers, Ct);
+        await OrtakKilit.WaitAsync(Ct);
+        try
+        {
+            _ortakBaglanti ??= await TestVerisi.BosVeritabaniAsync(containers, Ct);
+        }
+        finally
+        {
+            OrtakKilit.Release();
+        }
+
+        _baglanti = _ortakBaglanti;
         _factory = new AIHubFactory(containers) { ConsumerEnabled = false, PostgresConnectionOverride = _baglanti };
         _ = _factory.Services;
     }
@@ -165,23 +183,34 @@ public sealed class YetkiTestleri(ContainerFixture containers) : IAsyncLifetime
     [Fact]
     public async Task AC9_Iki_super_admin_ayni_anda_birbirini_pasiflestirirse_son_super_admin_korunur()
     {
-        var a = await _factory.IlkYoneticiAsync();
-        var b = await _factory.KullaniciEkleAsync(Role.SuperAdminId);
-        _ = _factory.PanelKullanicisi(); // Son aktif kullanıcı kuralı devreye girmesin: üçüncü bir aktif kullanıcı.
-
-        async Task<AIHub.Domain.Common.Result<bool>> PasiflestirAsync(Guid hedef, Guid yapan)
+        // Kendi veritabanında: yarış ilk yöneticiyi pasifleştirebilir, ortak veritabanını kullanan testleri bozmasın.
+        var baglanti = await TestVerisi.BosVeritabaniAsync(containers, Ct);
+        try
         {
-            await using var scope = _factory.Services.CreateAsyncScope();
-            return await scope.ServiceProvider.GetRequiredService<SetUserActiveHandler>()
-                .HandleAsync(new SetUserActiveCommand(hedef, false, yapan, ActorIsSuperAdmin: true), Ct);
+            await using var factory = new AIHubFactory(containers) { ConsumerEnabled = false, PostgresConnectionOverride = baglanti };
+            var a = await factory.IlkYoneticiAsync();
+            var b = await factory.KullaniciEkleAsync(Role.SuperAdminId);
+            _ = factory.PanelKullanicisi(); // Son aktif kullanıcı kuralı devreye girmesin: üçüncü bir aktif kullanıcı.
+
+            async Task<AIHub.Domain.Common.Result<bool>> PasiflestirAsync(Guid hedef, Guid yapan)
+            {
+                await using var scope = factory.Services.CreateAsyncScope();
+                return await scope.ServiceProvider.GetRequiredService<SetUserActiveHandler>()
+                    .HandleAsync(new SetUserActiveCommand(hedef, false, yapan, ActorIsSuperAdmin: true), Ct);
+            }
+
+            var sonuclar = await Task.WhenAll(PasiflestirAsync(a.Id, b.Id), PasiflestirAsync(b.Id, a.Id));
+
+            Assert.Single(sonuclar, s => s.IsSuccess);
+            Assert.Equal(UserErrors.CannotDeactivateLastSuperAdmin, Assert.Single(Assert.Single(sonuclar, s => !s.IsSuccess).Errors));
+            await using var kontrol = factory.Services.CreateAsyncScope();
+            Assert.Equal(1, await kontrol.ServiceProvider.GetRequiredService<AIHub.Application.Abstractions.IUserRepository>().CountActiveSuperAdminsAsync(Ct));
         }
-
-        var sonuclar = await Task.WhenAll(PasiflestirAsync(a.Id, b.Id), PasiflestirAsync(b.Id, a.Id));
-
-        Assert.Single(sonuclar, s => s.IsSuccess);
-        Assert.Equal(UserErrors.CannotDeactivateLastSuperAdmin, Assert.Single(Assert.Single(sonuclar, s => !s.IsSuccess).Errors));
-        await using var scope = _factory.Services.CreateAsyncScope();
-        Assert.Equal(1, await scope.ServiceProvider.GetRequiredService<AIHub.Application.Abstractions.IUserRepository>().CountActiveSuperAdminsAsync(Ct));
+        finally
+        {
+            // Tek kullanımlık veritabanının boştaki bağlantıları açık kalmasın.
+            NpgsqlConnection.ClearPool(new NpgsqlConnection(baglanti));
+        }
     }
 
     [Fact]

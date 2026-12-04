@@ -195,8 +195,10 @@ internal sealed class RabbitMqLogConsumer(
             await DeadLetterAsync(channel, delivery, reason, cancellationToken);
         }
 
-        // Teslim sırası korunur: son etiketle verilen toplu ack partideki bütün mesajları onaylar (plan 0021, risk 4).
-        await channel.BasicAckAsync(batch[^1].Tag, multiple: true, cancellationToken);
+        // Toplu ack, partideki en büyük etikete kadar bütün mesajları onaylar (plan 0021, risk 4). Önceki partiler zaten
+        // onaylıdır. Teslim sırasına güvenilmez: ileride tüketici eşzamanlılığı artırılırsa da onaysız mesaj kalmaz
+        // (review 1, F-4).
+        await channel.BasicAckAsync(batch.Max(d => d.Tag), multiple: true, cancellationToken);
     }
 
     /// <summary>

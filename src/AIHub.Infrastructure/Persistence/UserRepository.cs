@@ -20,6 +20,27 @@ internal sealed class UserRepository(AIHubDbContext db) : IUserRepository
 
     public Task<int> CountActiveAsync(CancellationToken cancellationToken) => db.Users.CountAsync(u => u.IsActive, cancellationToken);
 
+    public Task<int> CountActiveSuperAdminsAsync(CancellationToken cancellationToken) =>
+        (from u in db.Users
+         join r in db.Roles on u.RoleId equals r.Id
+         where u.IsActive && r.IsSuperAdmin
+         select u.Id).CountAsync(cancellationToken);
+
+    public Task<Role?> FindRoleOfAsync(Guid userId, CancellationToken cancellationToken) =>
+        (from u in db.Users
+         join r in db.Roles on u.RoleId equals r.Id
+         where u.Id == userId
+         select r).AsNoTracking().SingleOrDefaultAsync(cancellationToken);
+
+    public async Task<(User User, Role Role)?> FindWithRoleAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        var found = await (from u in db.Users
+                           join r in db.Roles on u.RoleId equals r.Id
+                           where u.Id == userId
+                           select new { User = u, Role = r }).AsNoTracking().SingleOrDefaultAsync(cancellationToken);
+        return found is null ? null : (found.User, found.Role);
+    }
+
     public async Task<IReadOnlyList<User>> ListAsync(CancellationToken cancellationToken) =>
         await db.Users.AsNoTracking().ToListAsync(cancellationToken);
 

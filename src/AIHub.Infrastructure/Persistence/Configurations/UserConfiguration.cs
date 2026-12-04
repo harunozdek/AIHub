@@ -25,6 +25,12 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.DeactivatedAt).HasColumnName("deactivated_at");
         builder.Property(u => u.DeactivatedBy).HasColumnName("deactivated_by");
         builder.Property(u => u.LastLoginAt).HasColumnName("last_login_at");
+        builder.Property(u => u.RoleId).HasColumnName("role_id").IsRequired();
+
+        // Spec 0022, R-2: her kullanıcının tam olarak bir rolü vardır. Kullanıcısı olan rol silinemez (0023).
+        builder.HasOne<Role>().WithMany().HasForeignKey(u => u.RoleId).OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("fk_users_role_id");
+        builder.HasIndex(u => u.RoleId).HasDatabaseName("ix_users_role_id");
 
         // Büyük-küçük harf duyarsız tekillik normalize ad üzerinden (Spec 0004, R-7).
         builder.HasIndex(u => u.NormalizedUserName).IsUnique().HasDatabaseName("ux_users_normalized_user_name");

@@ -14,6 +14,8 @@ public sealed class AIHubDbContext(DbContextOptions<AIHubDbContext> options) : D
 
     public DbSet<User> Users => Set<User>();
 
+    public DbSet<Role> Roles => Set<Role>();
+
     public DbSet<MonitoredApp> MonitoredApps => Set<MonitoredApp>();
 
     public DbSet<SelfMonitoringRegistration> SelfMonitoringRegistrations => Set<SelfMonitoringRegistration>();

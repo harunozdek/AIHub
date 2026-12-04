@@ -15,6 +15,14 @@ public sealed class Role
     public const string SuperAdminName = "Süper Admin";
     public const string FullAccessName = "Tam yetki";
 
+    /// <summary>EF için: alanlar okunurken doldurulur.</summary>
+    private Role()
+    {
+        Name = "";
+        NormalizedName = "";
+        Permissions = [];
+    }
+
     private Role(Guid id, string name, bool isSuperAdmin, IEnumerable<string> permissions, DateTimeOffset createdAt)
     {
         Id = id;
@@ -41,6 +49,14 @@ public sealed class Role
 
     public static Role Create(Guid id, string name, IEnumerable<string> permissions, DateTimeOffset createdAt) =>
         new(id, name.Trim(), isSuperAdmin: false, permissions, createdAt.ToUniversalTime());
+
+    /// <summary>Sabit Süper Admin rolü (geçişin eklediği satırla aynı).</summary>
+    public static Role SuperAdmin(DateTimeOffset createdAt) =>
+        new(SuperAdminId, SuperAdminName, isSuperAdmin: true, [], createdAt.ToUniversalTime());
+
+    /// <summary>Geçişin eklediği "Tam yetki" rolü: bütün yetkiler.</summary>
+    public static Role FullAccess(DateTimeOffset createdAt) =>
+        new(FullAccessId, FullAccessName, isSuperAdmin: false, Users.Permissions.AllCodes, createdAt.ToUniversalTime());
 
     public static string Normalize(string name) => name.Trim().ToUpperInvariant();
 

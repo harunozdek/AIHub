@@ -46,6 +46,22 @@ internal sealed class SahteKullaniciDeposu : IUserRepository
 
     public Task<int> CountActiveAsync(CancellationToken cancellationToken) => Task.FromResult(Users.Count(u => u.IsActive));
 
+    /// <summary>Spec 0022: geçişin eklediği iki rol; testler başka roller ekleyebilir.</summary>
+    public Dictionary<Guid, Role> Roles { get; } = new()
+    {
+        [Role.SuperAdminId] = Role.SuperAdmin(DateTimeOffset.UnixEpoch),
+        [Role.FullAccessId] = Role.FullAccess(DateTimeOffset.UnixEpoch),
+    };
+
+    public Task<int> CountActiveSuperAdminsAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(Users.Count(u => u.IsActive && Roles[u.RoleId].IsSuperAdmin));
+
+    public Task<Role?> FindRoleOfAsync(Guid userId, CancellationToken cancellationToken) =>
+        Task.FromResult(Users.SingleOrDefault(u => u.Id == userId) is { } user ? Roles[user.RoleId] : null);
+
+    public Task<(User User, Role Role)?> FindWithRoleAsync(Guid userId, CancellationToken cancellationToken) =>
+        Task.FromResult(Users.SingleOrDefault(u => u.Id == userId) is { } user ? (user, Roles[user.RoleId]) : ((User, Role)?)null);
+
     public Task<IReadOnlyList<User>> ListAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<User>>([.. Users]);
 
     public Task<bool> AddAsync(User user, CancellationToken cancellationToken)
@@ -76,9 +92,9 @@ internal sealed class SahteKullaniciDeposu : IUserRepository
         return action();
     }
 
-    public User Ekle(string ad, string sifre = "dogru-sifre-123", bool aktif = true)
+    public User Ekle(string ad, string sifre = "dogru-sifre-123", bool aktif = true, Guid? rol = null)
     {
-        var user = User.Create(Guid.CreateVersion7(), UserName.Create(ad).Value, ad, "h:" + sifre, DateTimeOffset.UnixEpoch, null, Role.FullAccessId).Value;
+        var user = User.Create(Guid.CreateVersion7(), UserName.Create(ad).Value, ad, "h:" + sifre, DateTimeOffset.UnixEpoch, null, rol ?? Role.FullAccessId).Value;
         if (!aktif)
         {
             user.Deactivate(Guid.CreateVersion7(), DateTimeOffset.UnixEpoch);

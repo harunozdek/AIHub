@@ -45,7 +45,10 @@ export async function rolDegistirAction(previous: ChangeRoleState, form: FormDat
     return { deneme, message: result.message };
   }
   if (result.kind === "validation") {
-    return { deneme, message: "Rol seçin." };
+    // Review 1 F-6: backend'in mesajı gösterilir ("Rol seçin." ya da seçilen rol bu arada silindiyse "Seçilen rol
+    // bulunamadı."); liste yenilenir, pencere yeniden açılınca güncel roller gelir.
+    revalidatePath("/kullanicilar");
+    return { deneme, message: result.errors.roleId?.[0] ?? "Rol seçin." };
   }
   if (result.kind === "notFound") {
     revalidatePath("/kullanicilar");

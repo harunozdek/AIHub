@@ -152,6 +152,37 @@ test("AC-12 Süper Admin başka kullanıcının rolünü değiştirir; Süper Ad
   await expect(satir(page, ad).getByRole("cell").nth(6)).toHaveText("Yetkisiz");
 });
 
+/** "Rolü değiştir" penceresini açar. */
+async function rolPenceresiniAc(page: Page, ad: string) {
+  await satir(page, ad).getByRole("button", { name: `${ad}: Rolü değiştir` }).click();
+  const pencere = page.getByRole("dialog", { name: "Rolü değiştir" });
+  await expect(pencere).toBeVisible();
+  return pencere;
+}
+
+test("review 1 F-6 seçilen rol bu arada silinmişse pencere Seçilen rol bulunamadı gösterir; yeniden açılınca rol listede yok", async ({ page }) => {
+  const ad = yeniKullaniciAdi();
+  const rol = `e2e-rol-${ad}`.slice(0, 50);
+  await sql(`INSERT INTO roles (id, name, normalized_name, is_super_admin, permissions, created_at) VALUES (gen_random_uuid(), '${rol}', '${rol.toUpperCase()}', false, ARRAY[]::text[], now())`);
+  try {
+    await girisYap(page, "/kullanicilar");
+    await kullaniciEkleUi(page, ad, SIFRE);
+    let pencere = await rolPenceresiniAc(page, ad);
+    await pencere.getByRole("radio", { name: rol }).check();
+    await sql(`DELETE FROM roles WHERE name = '${rol}'`);
+    await pencere.getByRole("button", { name: "Kaydet" }).click();
+    await expect(pencere.getByRole("alert")).toHaveText("Seçilen rol bulunamadı.");
+    await expect(pencere).toBeVisible();
+    await pencere.getByRole("button", { name: "Vazgeç" }).click();
+
+    pencere = await rolPenceresiniAc(page, ad);
+    await expect(pencere.getByRole("radio", { name: rol })).toHaveCount(0);
+    await expect(pencere.getByRole("radio", { name: "Tam yetki" })).toBeChecked();
+  } finally {
+    await sql(`DELETE FROM roles WHERE name = '${rol}'`);
+  }
+});
+
 test("AC-12 Süper Admin olmayan kullanıcı Rol sütununu görür; rol seçimi ve Rolü değiştir yoktur, Yetkisiz notu görünür", async ({ page }) => {
   const yonetici = yeniKullaniciAdi();
   await girisYap(page, "/kullanicilar");

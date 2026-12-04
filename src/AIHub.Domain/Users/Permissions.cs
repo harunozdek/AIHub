@@ -41,7 +41,8 @@ public static class Permissions
 
     private static readonly Dictionary<string, Permission> ByCode = All.ToDictionary(p => p.Code, StringComparer.Ordinal);
 
-    public static bool IsKnown(string code) => ByCode.ContainsKey(code);
+    /// <summary>Kod sabit listede mi? <c>null</c> bilinmeyen sayılır (review 1 F-3: istekte null öğe 500 değil alan hatası).</summary>
+    public static bool IsKnown(string? code) => code is not null && ByCode.ContainsKey(code);
 
     /// <summary>
     /// Elde tutulan kodlar istenen yetkiyi karşılıyor mu? İstenen kodun kendisi ya da (Görüntüle istenmişse) aynı ekranın

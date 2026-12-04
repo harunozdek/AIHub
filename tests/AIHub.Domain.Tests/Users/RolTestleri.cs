@@ -32,6 +32,14 @@ public sealed class RolTestleri
         Assert.Equal("permissions", Assert.Single(RoleNamePolicy.Validate("Operatör", ["roles.manage"])).Field);
     }
 
+    /// <summary>Review 1 F-3: istekteki null öğe istisna değil, alan hatasıdır.</summary>
+    [Fact]
+    public void Yetki_seciminde_null_oge_alan_hatasidir()
+    {
+        Assert.Equal("permissions", Assert.Single(RoleNamePolicy.Validate("Operatör", [Permissions.LogsView, null!])).Field);
+        Assert.False(Permissions.IsKnown(null));
+    }
+
     [Theory]
     [InlineData("Yetkisiz", "YETKİSİZ")]
     [InlineData("Yetkisiz", "yetkısız")]

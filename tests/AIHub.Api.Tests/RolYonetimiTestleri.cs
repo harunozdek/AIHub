@@ -129,6 +129,20 @@ public sealed class RolYonetimiTestleri(ContainerFixture containers) : IAsyncLif
         Assert.Equal(once, await RolSayisiAsync());
     }
 
+    /// <summary>Review 1 F-3: yetki seçiminde null öğe 500 değil, <c>permissions</c> alan hatasıyla 400'dür.</summary>
+    [Fact]
+    public async Task AC2_Yetki_seciminde_null_oge_400_ve_rol_olusmaz()
+    {
+        var super = await _factory.SuperAdminIstemcisiAsync();
+        var once = await RolSayisiAsync();
+
+        var yanit = await super.PostAsJsonAsync("/api/roles", new { name = YeniAd(), permissions = new string?[] { Permissions.LogsView, null } }, Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, yanit.StatusCode);
+        Assert.True((await yanit.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("errors").TryGetProperty("permissions", out _));
+        Assert.Equal(once, await RolSayisiAsync());
+    }
+
     [Fact]
     public async Task AC2_Elli_karakterlik_ad_kabul_ozel_rol_adinin_harf_farkli_yazimi_reddedilir()
     {

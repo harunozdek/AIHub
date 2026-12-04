@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-04
+- Revised: 2026-12-04 — 0022 review 1: eşleme testinin türü düzeltildi (N-3); Consequences'a 0023 için yetki yükseltme riski notu eklendi (F-2). Karar değişmedi.
 
 ## Context
 Spec 0002 ve 0004'ten beri panele giriş yapan her kullanıcı her ekranı görür ve her işlemi yapar ("herkes her şeyi
@@ -21,7 +22,7 @@ yalnızca o yönetir.
 
 Backend her panel endpoint'ini açıkça bir yetkiye ya da "yalnızca giriş"e bağlar. Yetki, her istekte oturum
 doğrulamasıyla aynı sorguda depodan okunur; token'a yetki yazılmaz. Böylece rol değişikliği bir sonraki istekte
-etkilidir. Bağlanmamış bir endpoint'i bir mimari test yakalar.
+etkilidir. Bağlanmamış bir endpoint'i bir entegrasyon testi (`YetkiEslemeTestleri`) yakalar.
 
 ## Consequences
 - **Kazanılanlar:**
@@ -33,6 +34,10 @@ etkilidir. Bağlanmamış bir endpoint'i bir mimari test yakalar.
   - Her panel isteğinde kullanıcı satırıyla birlikte rolü de okunur (mevcut sorguya bir birleştirme).
   - Yetki listesi kodla birlikte değişir; yeni bir ekran yeni yetki ve geçiş gerektirir.
   - Süper Admin'i kaybetmemek için kurallar gerekir (son aktif Süper Admin korunur).
+  - **Yetki yükseltme riski (0022 review 1, F-2):** Kullanıcılar: Yönet yetkisi olan biri yeni kullanıcı oluşturabilir
+    ve 0022'de yeni kullanıcı "Tam yetki" alır. Özel roller 0023'te gelince, yalnızca kullanıcı yönetimi yetkisi olan
+    dar bir rol kendine tam yetkili bir hesap açabilir. 0023 bunu kısıt olarak ele almalıdır: yeni kullanıcının
+    varsayılan rolü yetkisiz olmalı ya da rolü yalnızca Süper Admin seçebilmelidir.
 - Spec 0002 ve 0004'teki "herkes her şeyi görür" kararı bu ADR ile değişir. O spec'ler `specs/done/`'da değişmeden
   kalır; `docs/domain.md` güncellenir.
 

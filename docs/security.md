@@ -32,6 +32,17 @@
     anahtarlar uyarısız iptal olur ve ad tek aktif anahtarla kalır (0017 review 1 F-1).
 - **Panel (`web/`, insanlar):** AIHub'ın kendi kullanıcı hesapları, kullanıcı adı ve şifre (ADR 0002,
   Spec 0004).
+  - **Yetkilendirme (Spec 0022, ADR 0005):** Her panel endpoint'i kodda bir yetkiye (`RequirePermission`) ya da
+    "yalnızca giriş"e (`AllowAnyPanelUser`) bağlıdır. İkisi de olmayan endpoint çalışma anında reddedilir
+    (varsayılan ret) ve `YetkiEslemeTestleri` tarafından yakalanır.
+  - Yetki token'da değildir. Her istekte, oturum doğrulamasıyla aynı sorguda kullanıcının rolünden okunur; rol
+    değişikliği bir sonraki istekte etkilidir.
+  - Yetkisi olmayan istek 403 alır. Başlık sabittir ("Bu işlem için yetkiniz yok."); eksik yetki yanıta değil
+    yalnızca süreç loguna yazılır. Kontrol endpoint düzeyinde yapıldığı için yetkisiz kullanıcı kaynağın var olup
+    olmadığını öğrenemez (404'ten önce 403).
+  - Süper Admin kullanıcıyı yalnızca Süper Admin pasifleştirir ya da etkinleştirir. Son aktif Süper Admin
+    pasifleştirilemez; kural seri işlemde denetlenir, iki eşzamanlı istek onu birlikte aşamaz. Aktif Süper Admin
+    kalmamışsa açılışta uyarı loglanır.
   - **Şifre saklama:** Şifre yalnızca PBKDF2-HMAC-SHA256 (600.000 tur, 16 bayt tuz) hash'i olarak
     saklanır. Karşılaştırma sabit zamanlıdır. Şifre ve hash hiçbir log satırına, yanıta ya da hata
     mesajına girmez.

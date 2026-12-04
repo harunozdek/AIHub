@@ -75,6 +75,30 @@ Teslim iki parçadır, tek depoda: **.NET 10 backend** (`src/`) ve **Next.js yö
   - Bilinen sınırlar:
     - Api çökerse son boşaltmadan sonraki kullanım kaybolur; ilk bağlantı kaydı bir sonraki gönderimde yazılır.
     - Kuyruğa yazılıp commit edilemeyen nadir durumda bağlantı kaydı ikinci kez yazılabilir (plan 0018 risk 3, 4).
+- **Panel yetkilendirmesi (Spec 0022, ADR 0005):** Panel politikası kimlik doğrulamanın yanında bir yetki
+  gereksinimi taşır (`PanelPermissionRequirement`).
+  - Token doğrulanınca (`OnTokenValidated`) `PanelSessionValidator` kullanıcıyı rolüyle birlikte tek sorguda okur.
+    Etkin yetkileri (Yönet'in kapsadığı Görüntüle dahil; Süper Admin için hepsi) taşıyan `PanelSession`'ı
+    `HttpContext.Items`'a koyar.
+  - Gereksinim endpoint metadata'sına bakar: `PermissionMetadata` (koddaki yetki) oturumda varsa, ya da
+    `PanelOnlyMetadata` ("yalnızca giriş") ise geçer; ikisi de yoksa reddeder. 403'ü
+    `PanelForbiddenResultHandler` sabit başlıkla yazar.
+  - Eşleme:
+
+    | Endpoint | Yetki |
+    |---|---|
+    | `GET /api/panel/logs`, `/logs/{id}`, `/services` | `logs.view` |
+    | `GET /api/panel/dashboard` | `dashboard.view` |
+    | `GET /api/monitored-apps` | `monitored-apps.view` |
+    | `POST`, `PUT`, `DELETE /api/monitored-apps…` | `monitored-apps.manage` |
+    | `GET /api/log-sources` | `log-sources.view` |
+    | `POST /api/log-sources`, `POST`/`DELETE …/{id}/key` | `log-sources.manage` |
+    | `GET /api/users` | `users.view` |
+    | `POST /api/users`, `…/{id}/activate`, `…/{id}/deactivate` | `users.manage` |
+    | `GET /api/me`, `POST /api/me/password` | yalnızca giriş |
+
+  - `GET /api/me` kullanıcının rol adını, Süper Admin olup olmadığını ve etkin yetki kodlarını döner; panel menüyü
+    ve düğmeleri buna göre gösterir (Spec 0024). Log kabulü (API anahtarı) ve `/health` bu modelin dışındadır.
 - **Panel okuma yüzeyi (Spec 0002):** `GET /api/panel/logs`, `/api/panel/logs/{id}` ve
   `/api/panel/services` salt okunurdur. Okuma tarafı yazma deposundan ayrı bir arayüzle
   (`ILogEntryReader`) çalışır. Testlerin kanıtladığı: panel yüzeyindeki her uç yalnızca GET kabul

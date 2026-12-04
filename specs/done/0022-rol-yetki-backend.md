@@ -1,6 +1,6 @@
 # Spec 0022 — Rol ve yetki modeli, Süper Admin ve backend koruması
 
-- Status: In progress
+- Status: Shipped
 - Mode: lite
 - Plan: `specs/plans/0022-plan.md`
 - Source: İstek "uygulama rol ve yetkilendirme mekanizması kur, en üst rol superadmin olsun, bu role sahip bir kişi
@@ -105,42 +105,66 @@ kalır (R-4). Rol ekranı 0023'te, yetkiye göre gösterme ve gizleme 0024'te ge
 - **Split:** C-7 ile kabul edildi: 0022 → 0023 → 0024.
 
 ## Acceptance criteria
-- [ ] AC-1 — Geçişten önce üç kullanıcısı olan bir veritabanında geçişten sonra ilk oluşturulan aktif kullanıcı
+- [x] AC-1 — Geçişten önce üç kullanıcısı olan bir veritabanında geçişten sonra ilk oluşturulan aktif kullanıcı
   Süper Admin'dir (ilk oluşturulan kullanıcı pasifse ondan sonraki aktif kullanıcı); öteki ikisi "Tam yetki" rolündedir ve her biri geçişten önce yapabildiği her panel isteğini yine
   yapabilir. (R-4)
-- [ ] AC-2 — Boş bir veritabanında açılışta oluşturulan ilk yönetici Süper Admin'dir. Kullanıcılar ekranından
+- [x] AC-2 — Boş bir veritabanında açılışta oluşturulan ilk yönetici Süper Admin'dir. Kullanıcılar ekranından
   eklenen yeni kullanıcı "Tam yetki" rolündedir. (R-5)
-- [ ] AC-3 — Her panel endpoint'i için: ilgili yetkiyi taşıyan rolle istek başarılı olur, taşımayan rolle 403 döner.
+- [x] AC-3 — Her panel endpoint'i için: ilgili yetkiyi taşıyan rolle istek başarılı olur, taşımayan rolle 403 döner.
   403 yanıtının başlığı "Bu işlem için yetkiniz yok." olur, iç ayrıntı ve yetki adı içermez, işlem yapılmaz
   (veritabanında değişiklik yok). (R-1, R-6)
-- [ ] AC-4 — Yalnızca Görüntüle yetkisi olan rol okuma isteklerinde başarılı olur, aynı ekranın değiştiren
+- [x] AC-4 — Yalnızca Görüntüle yetkisi olan rol okuma isteklerinde başarılı olur, aynı ekranın değiştiren
   isteklerinde 403 alır. Yalnızca Yönet yetkisi olan rol aynı ekranın okuma isteklerinde de başarılı olur. (R-1, R-6)
-- [ ] AC-5 — Hiçbir yetkisi olmayan rol bütün panel endpoint'lerinde 403 alır; yalnızca kendi bilgisini okuma ve
+- [x] AC-5 — Hiçbir yetkisi olmayan rol bütün panel endpoint'lerinde 403 alır; yalnızca kendi bilgisini okuma ve
   kendi şifresini değiştirme başarılı olur. Giriş yapmamış istek 401 alır. Log kabulü ve `/health` değişmez. (R-6)
-- [ ] AC-6 — Bir yetkiye bağlı olmayan ve "yalnızca giriş" olarak işaretlenmemiş bir panel endpoint'i olduğunda
+- [x] AC-6 — Bir yetkiye bağlı olmayan ve "yalnızca giriş" olarak işaretlenmemiş bir panel endpoint'i olduğunda
   otomatik test başarısız olur. (R-7)
-- [ ] AC-7 — Bir rolün yetkisi kaldırılınca ya da kullanıcının rolü değiştirilince, aynı oturumla yapılan bir
+- [x] AC-7 — Bir rolün yetkisi kaldırılınca ya da kullanıcının rolü değiştirilince, aynı oturumla yapılan bir
   sonraki istek yeni yetkiye göre değerlendirilir (öncesi 200, sonrası 403 ve tersi). (R-8)
-- [ ] AC-8 — Kendi bilgisini okuyan kullanıcı rol adını, Süper Admin olup olmadığını ve yetki kodlarını alır. Süper
+- [x] AC-8 — Kendi bilgisini okuyan kullanıcı rol adını, Süper Admin olup olmadığını ve yetki kodlarını alır. Süper
   Admin için liste yetki listesinin tamamıdır; "Tam yetki" ve özel roller için yalnızca seçili yetkilerdir. (R-9)
-- [ ] AC-9 — Kullanıcılar: Yönet yetkisi olan Süper Admin olmayan bir kullanıcı bir Süper Admin'i pasifleştirmeye
+- [x] AC-9 — Kullanıcılar: Yönet yetkisi olan Süper Admin olmayan bir kullanıcı bir Süper Admin'i pasifleştirmeye
   ya da etkinleştirmeye çalışınca 403 alır ve kullanıcı değişmez. Son aktif Süper Admin'i pasifleştirme isteği
   sebebini söyleyen bir hatayla reddedilir. Başka bir aktif Süper Admin varken pasifleştirme başarılıdır. (R-10)
-- [ ] AC-10 — Mevcut panel ve e2e testlerinin davranış iddiaları değişmeden geçer (test kullanıcıları uygun rolle
+- [x] AC-10 — Mevcut panel ve e2e testlerinin davranış iddiaları değişmeden geçer (test kullanıcıları uygun rolle
   çalışır). (R-4)
 
 ## Definition of Done
-- [ ] Every acceptance criterion mapped to proof (test or reproducible observation)
-- [ ] `scripts/check` green
-- [ ] Independent review done; real findings fixed, noise rejected with written rationale
-- [ ] Docs / ADRs updated if behavior or architecture changed
-- [ ] Spec moved to `specs/done/` (it becomes immutable there)
+- [x] Every acceptance criterion mapped to proof (test or reproducible observation)
+- [x] `scripts/check` green
+- [x] Independent review done; real findings fixed, noise rejected with written rationale
+- [x] Docs / ADRs updated if behavior or architecture changed
+- [x] Spec moved to `specs/done/` (it becomes immutable there)
 
 ## Scorecard (fill at ship — honest numbers make the process improvable)
 | Metric | Value |
 |---|---|
-| Spec revisions | |
-| Fix rounds | |
-| Review findings: real / noise | |
-| Regressions introduced | |
-| Bugs escaped to production | |
+| Spec revisions | 0 |
+| Fix rounds | 2 |
+| Review findings: real / noise | 8 / 2. R1 real: F-1 (güvenlik: grup dışı endpoint API anahtarıyla açılabiliyordu), F-2, F-3, F-4, N-1, N-2, N-3; R1 noise: N-4, N-5. R2 real: F-1 (ADR düzenleme kuralı). R3: temiz. |
+| Regressions introduced | 0 |
+| Bugs escaped to production | 0 |
+
+## VERIFY ve ship kararları (harun.ozdek, 2026-12-04)
+Ayrıntılı triage kayıtları için plana bakın: `specs/plans/0022-plan.md`, "Review 1/2 triage" ve "Review 3" bölümleri.
+Kriter ↔ test haritası planın "Criterion ↔ test map" bölümündedir.
+
+- **Kanıt:** HEAD f0181d3'te tam check `CHECK GREEN (full, 9 steps, 1207 s)`: birim 342 (Architecture 6, Domain 153,
+  Application 158, Api 25), entegrasyon 294, e2e 138; başarısız ve atlanan test yok. Haritadaki bütün testler bu
+  derlemede var (`AC3_AC4_*` Theory'si 16 uç). Sonraki commit yalnızca spec belgesini değiştirir.
+- **Kapsam:** 18 panel ucunun 16'sı bir yetkiye bağlı ve hepsi `AC3_AC4_*` Theory'sinde sınanıyor. `/api/me` ve
+  `/api/me/password` "yalnızca giriş" ister ve AC-5 testinde sınanıyor.
+- **AC-10:** Mevcut testlerde assert değişmedi; yalnızca imza uyumu ve D-3 kurulumu değişti.
+- **Bozma kontrolü:** VERIFY'da çalıştırılamadı. Testlerin kural bozulunca düşeceği assert'ler okunarak
+  değerlendirildi: durum kodu, sabit başlık, veritabanı içerik özeti ve rol kimlikleri. BUILD'deki bozma kontrolü
+  (D-7) üreticinin kendi kontrolüdür.
+- **G-1 (kabul, kanıt sınırı):** AC-9'daki "son aktif Süper Admin" isteğinin HTTP 409 yanıtı ve sebep metni
+  (`AuthEndpoints.cs`, `SetActiveAsync`) hiçbir testte sınanmıyor. Kural ve sebep metni handler düzeyinde kanıtlı
+  (`RolHandlerTestleri.Son_aktif_super_admin_*` ve `YetkiTestleri.AC9_Iki_super_admin_*`). Durum API üzerinden sırayla
+  tetiklenemiyor (D-6). HTTP üzerinden kurulacak bir yarış testi kararsız olurdu.
+- **Notlar:** AC-1'in "erişim değişmedi" kanıtı iki testin birleşimidir (review 1 N-4). AC-3 testi yanıtta yetki
+  kodunun geçmediğini sınar; 403 gövdesi yalnızca sabit durum ve başlıktan oluşur.
+- **İzlenecekler (Spec 0023 ve sonrası):**
+  - **0023 kısıtı (review 1 F-2):** Kullanıcılar: Yönet yetkisi olan dar bir rol kendine tam yetkili bir hesap
+    açabilir. Yeni kullanıcının varsayılan rolü yetkisiz olmalı ya da rolü yalnızca Süper Admin seçebilmelidir.
+  - Panelde yetkiye göre gösterme ve gizleme (0024).

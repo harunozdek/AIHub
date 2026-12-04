@@ -43,6 +43,15 @@ export function RolListesi({ roller, yetkiler }: { roller: RoleRow[]; yetkiler: 
     setGorunum({ ...yeni, no: sonAcilis.current });
   }
 
+  /**
+   * Silme başarılı: satır liste yenilenince kalkar, ama pencere yenilemeden önce kapanabilir. Odak bir an duran "Sil"
+   * düğmesine dönüp satırla kaybolmasın diye doğrudan + düğmesine gider (Accessibility; review 1 sonrası tam kontrol).
+   */
+  function silindi() {
+    acan.current = ARTI;
+    kapat();
+  }
+
   function kapat() {
     pencereRef.current?.close();
   }
@@ -130,7 +139,7 @@ export function RolListesi({ roller, yetkiler }: { roller: RoleRow[]; yetkiler: 
             <PencereBasligi id={BASLIK} baslik={basliklar[gorunum.tur]} onKapat={kapat} kapatKilitli={isleniyor} />
             {gorunum.tur === "ekle" && <RolFormu yetkiler={yetkiler} onBitti={kapat} onVazgec={kapat} onIsleniyor={setIsleniyor} />}
             {gorunum.tur === "duzenle" && <RolFormu rol={gorunum.rol} yetkiler={yetkiler} onBitti={kapat} onVazgec={kapat} onIsleniyor={setIsleniyor} />}
-            {gorunum.tur === "sil" && <SilmeOnayi rol={gorunum.rol} onBitti={kapat} onVazgec={kapat} onIsleniyor={setIsleniyor} />}
+            {gorunum.tur === "sil" && <SilmeOnayi rol={gorunum.rol} onBitti={silindi} onVazgec={kapat} onIsleniyor={setIsleniyor} />}
           </div>
         )}
       </ModalPencere>

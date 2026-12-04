@@ -6,6 +6,7 @@ using AIHub.Api.Ingestion;
 using AIHub.Api.LogSources;
 using AIHub.Api.Monitoring;
 using AIHub.Api.Panel;
+using AIHub.Api.Roles;
 using AIHub.Application;
 using AIHub.Application.Abstractions;
 using AIHub.Application.Logs;
@@ -150,5 +151,6 @@ app.MapPanelEndpoints();
 app.MapAuthEndpoints();
 app.MapMonitoringEndpoints();
 app.MapLogSourceEndpoints();
+app.MapRoleEndpoints();
 
 app.Run();

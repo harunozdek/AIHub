@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using AIHub.Api.Tests.Altyapi;
 using AIHub.Application.Abstractions;
+using AIHub.Domain.Users;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -40,7 +41,10 @@ public sealed class KullaniciTestleri(ContainerFixture containers) : IAsyncLifet
     private async Task<string> KullaniciEkleAsync(string? ad = null, string sifre = Sifre)
     {
         ad ??= YeniAd();
-        var yanit = await _factory.PanelIstemcisi().PostAsJsonAsync("/api/users", new { userName = ad, displayName = ad, password = sifre }, Ct);
+        // Spec 0023, R-6: kullanıcıyı Süper Admin ekler ve "Tam yetki" seçer; Süper Admin olmayanın eklediği "Yetkisiz" olurdu
+        // ve bu testlerin panel istekleri 403 alırdı (plan 0023, risk 3). Spec 0004'ün iddiaları değişmez.
+        var yanit = await (await _factory.SuperAdminIstemcisiAsync())
+            .PostAsJsonAsync("/api/users", new { userName = ad, displayName = ad, password = sifre, roleId = Role.FullAccessId }, Ct);
         Assert.Equal(HttpStatusCode.Created, yanit.StatusCode);
         return ad;
     }
@@ -193,7 +197,8 @@ public sealed class KullaniciTestleri(ContainerFixture containers) : IAsyncLifet
         var liste = await _factory.PanelIstemcisi().GetFromJsonAsync<JsonElement>("/api/users", Ct);
         var satir = liste.EnumerateArray().Single(u => u.GetProperty("userName").GetString() == ad);
 
-        Assert.Equal("Panel Testi", satir.GetProperty("createdBy").GetString());
+        // Ekleyen, kurulumu yapan Süper Admin'dir (plan 0023, D-3): iddia aynı, ekleyenin görünen adı.
+        Assert.Equal((await _factory.IlkYoneticiAsync()).DisplayName, satir.GetProperty("createdBy").GetString());
         Assert.True(satir.GetProperty("isActive").GetBoolean());
         Assert.NotEqual(JsonValueKind.Null, satir.GetProperty("lastLoginAt").ValueKind);
         Assert.False(satir.TryGetProperty("passwordHash", out _));

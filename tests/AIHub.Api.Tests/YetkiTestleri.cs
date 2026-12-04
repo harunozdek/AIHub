@@ -213,8 +213,10 @@ public sealed class YetkiTestleri(ContainerFixture containers) : IAsyncLifetime
         }
     }
 
+    // Spec 0023, R-6 bu iddiayı değiştirdi (AC-14): Süper Admin olmayanın (burada "Tam yetki") panelden eklediği kullanıcı
+    // artık "Tam yetki" değil "Yetkisiz" rolünü alır. Süper Admin'in seçtiği rol RolYonetimiTestleri.AC8_*'de sınanır.
     [Fact]
-    public async Task AC2_Ilk_yonetici_super_admin_panelden_eklenen_kullanici_tam_yetki()
+    public async Task AC2_Ilk_yonetici_super_admin_super_admin_olmayanin_panelden_ekledigi_kullanici_yetkisiz()
     {
         Assert.Equal(Role.SuperAdminId, (await _factory.IlkYoneticiAsync()).RoleId);
 
@@ -224,7 +226,7 @@ public sealed class YetkiTestleri(ContainerFixture containers) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Created, yanit.StatusCode);
         var id = (await yanit.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
         await using var scope = _factory.Services.CreateAsyncScope();
-        Assert.Equal(Role.FullAccessId, (await scope.ServiceProvider.GetRequiredService<AIHubDbContext>().Users.SingleAsync(u => u.Id == id, Ct)).RoleId);
+        Assert.Equal(Role.NoAccessId, (await scope.ServiceProvider.GetRequiredService<AIHubDbContext>().Users.SingleAsync(u => u.Id == id, Ct)).RoleId);
     }
 
     private async Task YasakliAsync(Uc uc, User kullanici)

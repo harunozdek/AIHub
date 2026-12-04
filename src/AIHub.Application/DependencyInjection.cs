@@ -24,6 +24,7 @@ public static class DependencyInjection
         services.AddScoped<ListUsersHandler>();
         services.AddScoped<BootstrapAdminHandler>();
         services.AddScoped<PanelSessionValidator>();
+        services.AddScoped<CurrentUserHandler>();
         services.AddScoped<AddMonitoredAppHandler>();
         services.AddScoped<RegisterSelfMonitoringHandler>();
         services.AddScoped<UpdateMonitoredAppHandler>();

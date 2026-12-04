@@ -92,22 +92,33 @@ public sealed class DayaniklilikTestleri(ContainerFixture containers)
         var servis = TestVerisi.YeniServisAdi();
         var kuyruk = YeniKuyruk();
 
+        // 0) Mesajlar tüketici yokken kabul edilir: yeniden başlayacak süreç ikisini birlikte alır (review 2, F-2).
+        await using (var kabul = new AIHubFactory(containers) { ConsumerEnabled = false, QueueName = kuyruk })
+        {
+            var client = await kabul.AnahtarliIstemciAsync(containers, servis);
+            Assert.Equal(HttpStatusCode.Accepted, (await client.GonderAsync(new { level = "Critical", message = "a" })).StatusCode);
+            Assert.Equal(HttpStatusCode.Accepted, (await client.GonderAsync(new { level = "Critical", message = "b" })).StatusCode);
+        }
+
         // 1) Mesajları alıp yazamadan (depo yazımı hep başarısız) kapanan süreç.
+        var partiler = new BasarisizPartiKaydi();
         await using (var ilk = new AIHubFactory(containers)
         {
             QueueName = kuyruk,
             Settings = Parti(partiDuzeni),
-            TestServices = s => s.AddScoped<ILogEntryRepository, HepBasarisizDepo>(),
+            TestServices = s => s.AddScoped<ILogEntryRepository>(_ => new HepBasarisizDepo(partiler)),
         })
         {
-            var client = await ilk.AnahtarliIstemciAsync(containers, servis);
-            Assert.Equal(HttpStatusCode.Accepted, (await client.GonderAsync(new { level = "Critical", message = "a" })).StatusCode);
-            Assert.Equal(HttpStatusCode.Accepted, (await client.GonderAsync(new { level = "Critical", message = "b" })).StatusCode);
-            // Önkoşul: iki mesaj da tüketiciye teslim edildi (kuyrukta hazır mesaj yok) ve onaylanmadı.
+            _ = ilk.CreateClient();
+            // Önkoşul: iki mesaj da tüketiciye teslim edildi (kuyrukta hazır mesaj yok), en az bir yazım denendi ve
+            // hiçbiri onaylanmadı.
             Assert.True(
-                await TestVerisi.BekleAsync(async () => await TestVerisi.KuyrukSayilariAsync(containers, kuyruk) is (0, 1), Uzun),
+                await TestVerisi.BekleAsync(async () => await TestVerisi.KuyrukSayilariAsync(containers, kuyruk) is (0, 1) && partiler.EnBuyuk > 0, Uzun),
                 $"Önkoşul sağlanmadı. {await TestVerisi.KuyrukDurumuAsync(containers, kuyruk)}");
         }
+
+        // Kapsam (review 1/2, F-1/F-2): varsayılan düzende iki mesaj aynı çok kayıtlı partideydi, küçük düzende ayrı.
+        Assert.Equal(partiDuzeni == "varsayilan" ? 2 : 1, partiler.EnBuyuk);
 
         Assert.Empty(await TestVerisi.KayitlariOkuAsync(containers, servis));
 
@@ -255,11 +266,32 @@ public sealed class DayaniklilikTestleri(ContainerFixture containers)
     }
 }
 
-internal sealed class HepBasarisizDepo : ILogEntryRepository
+/// <summary>Başarısız depoya gelen en büyük parti; depo scoped olduğu için kayıt testler arası paylaşılan nesnededir.</summary>
+internal sealed class BasarisizPartiKaydi
+{
+    private int _enBuyuk;
+
+    public int EnBuyuk => Volatile.Read(ref _enBuyuk);
+
+    public void Kaydet(int boyut)
+    {
+        int once;
+        do
+        {
+            once = Volatile.Read(ref _enBuyuk);
+        }
+        while (boyut > once && Interlocked.CompareExchange(ref _enBuyuk, boyut, once) != once);
+    }
+}
+
+internal sealed class HepBasarisizDepo(BasarisizPartiKaydi? partiler = null) : ILogEntryRepository
 {
     public Task AddIfAbsentAsync(LogEntry entry, CancellationToken cancellationToken) =>
         throw new TimeoutException("Test: depo yazımı başarısız.");
 
-    public Task AddRangeIfAbsentAsync(IReadOnlyList<LogEntry> entries, CancellationToken cancellationToken) =>
+    public Task AddRangeIfAbsentAsync(IReadOnlyList<LogEntry> entries, CancellationToken cancellationToken)
+    {
+        partiler?.Kaydet(entries.Count);
         throw new TimeoutException("Test: depo yazımı başarısız.");
+    }
 }

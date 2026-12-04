@@ -183,6 +183,28 @@ test("review 1 F-6 seçilen rol bu arada silinmişse pencere Seçilen rol buluna
   }
 });
 
+test("review 2 R2-3 Kullanıcı ekle: seçilen rol bu arada silinmişse Seçilen rol bulunamadı ve rol listeden kalkar", async ({ page }) => {
+  const ad = yeniKullaniciAdi();
+  const rol = `e2e-rol-${ad}`.slice(0, 50);
+  await sql(`INSERT INTO roles (id, name, normalized_name, is_super_admin, permissions, created_at) VALUES (gen_random_uuid(), '${rol}', '${rol.toUpperCase()}', false, ARRAY[]::text[], now())`);
+  try {
+    await girisYap(page, "/kullanicilar");
+    const form = page.getByRole("form", { name: "Kullanıcı ekle" });
+    await form.getByLabel("Kullanıcı adı").fill(ad);
+    await form.getByLabel("Görünen ad").fill("Arada");
+    await form.getByLabel("Başlangıç şifresi").fill(SIFRE);
+    await form.getByLabel("Rol").selectOption({ label: rol });
+    await sql(`DELETE FROM roles WHERE name = '${rol}'`);
+    await form.getByRole("button", { name: "Kullanıcı ekle" }).click();
+
+    await expect(form.getByLabel("Rol")).toHaveAccessibleDescription(/Seçilen rol bulunamadı\./);
+    await expect(form.getByLabel("Rol").getByRole("option", { name: rol })).toHaveCount(0);
+    await expect(page.getByRole("cell", { name: ad, exact: true })).toHaveCount(0);
+  } finally {
+    await sql(`DELETE FROM roles WHERE name = '${rol}'`);
+  }
+});
+
 test("review 1 F-7 Rolü değiştir: kaydedilirken Kaydediliyor ve düğmeler devre dışı; sistem yanıt vermezse genel hata, pencere açık, rol değişmez", async ({ page }) => {
   const ad = yeniKullaniciAdi();
   await girisYap(page, "/kullanicilar");

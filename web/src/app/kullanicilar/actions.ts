@@ -23,6 +23,8 @@ export async function kullaniciEkleAction(_previous: CreateUserState, form: Form
     return { created: input.userName };
   }
   if (result.kind === "validation") {
+    // Review 2 R2-3 (F-6 ile tutarlı): seçilen rol bu arada silindiyse rol listesi yenilenir.
+    if (result.errors.roleId) revalidatePath("/kullanicilar");
     return { errors: result.errors };
   }
   return { failed: true };

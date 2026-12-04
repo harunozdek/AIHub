@@ -336,7 +336,8 @@ public sealed class RolYonetimiTestleri(ContainerFixture containers) : IAsyncLif
     /// <summary>
     /// Review 1 F-2: rol silme ile o rolle kullanıcı ekleme aynı anda gelirse ikisi aynı kilitte sıraya girer: ya rol silinir
     /// ve ekleme "Seçilen rol bulunamadı." alır ya da kullanıcı eklenir ve silme kullanıcı sayısıyla reddedilir. Yabancı
-    /// anahtar ihlali (500) oluşmaz. Yarış, şifre hash'i süresince açık kalan pencereyi denemek için birkaç kez kurulur.
+    /// anahtar ihlali (500) oluşmaz. Gerçek eşzamanlılıkla birkaç kez kurulur; hangi sıranın geleceği zamanlamaya bağlıdır.
+    /// Düzeltmeyi belirlenimci olarak kanıtlayan test bir sonrakidir (review 2 R2-1).
     /// </summary>
     [Fact]
     public async Task AC5_Rol_silme_ile_o_rolle_kullanici_ekleme_ayni_anda_gelirse_ikisi_sirayla_sonuclanir()
@@ -376,6 +377,54 @@ public sealed class RolYonetimiTestleri(ContainerFixture containers) : IAsyncLif
                 Assert.Equal(RoleErrors.InUse(1).Message, Assert.Single(silme.Errors).Message);
                 Assert.Equal(rol, (await KullaniciAsync(ekleme.Value)).RoleId);
             }
+        }
+    }
+
+    /// <summary>
+    /// Review 2 R2-1: yarışın en kötü sırası belirlenimci olarak kurulur. Ekleme rolü ilk kez okuduğu anda (kilitten önceki
+    /// alan doğrulaması) rol başka bir istekle silinir. Rol denetimi ve ekleme silmeyle aynı kilitte olduğu için ekleme
+    /// "Seçilen rol bulunamadı." alır; kilitsiz eklemede bu sıra yabancı anahtar ihlaliyle (500) biterdi.
+    /// </summary>
+    [Fact]
+    public async Task AC5_Ekleme_rolu_okuduktan_sonra_rol_silinirse_ekleme_rol_bulunamadi_alir()
+    {
+        var baglanti = await TestVerisi.BosVeritabaniAsync(containers, Ct);
+        var arada = new AradaSilme();
+        try
+        {
+            await using var factory = new AIHubFactory(containers)
+            {
+                ConsumerEnabled = false,
+                PostgresConnectionOverride = baglanti,
+                TestServices = services => AradaSilenRolDeposu.Kaydet(services, arada),
+            };
+            arada.Kok = factory.Services;
+            var ekleyen = await factory.IlkYoneticiAsync();
+            Guid rol;
+            await using (var scope = factory.Services.CreateAsyncScope())
+            {
+                rol = (await scope.ServiceProvider.GetRequiredService<SaveRoleHandler>().HandleAsync(new SaveRoleCommand(null, YeniAd(), []), Ct)).Value;
+            }
+
+            arada.Hedef = rol;
+            var ad = $"arada-{Guid.NewGuid():N}"[..30];
+            AIHub.Domain.Common.Result<Guid> sonuc;
+            await using (var scope = factory.Services.CreateAsyncScope())
+            {
+                sonuc = await scope.ServiceProvider.GetRequiredService<CreateUserHandler>().HandleAsync(
+                    new CreateUserCommand(ad, "Arada", KullaniciSifresi, ekleyen.Id, rol, ActorIsSuperAdmin: true), Ct);
+            }
+
+            Assert.True(arada.Silindi, "rol, ekleme rolü okuduktan sonra silinmiş olmalı");
+            Assert.Equal(UserErrors.RoleNotFound, Assert.Single(sonuc.Errors));
+            await using var kontrol = factory.Services.CreateAsyncScope();
+            var db = kontrol.ServiceProvider.GetRequiredService<AIHubDbContext>();
+            Assert.False(await db.Users.AnyAsync(u => u.UserName == ad, Ct));
+            Assert.False(await db.Roles.AnyAsync(r => r.Id == rol, Ct));
+        }
+        finally
+        {
+            NpgsqlConnection.ClearPool(new NpgsqlConnection(baglanti));
         }
     }
 
@@ -511,4 +560,69 @@ public sealed class RolYonetimiTestleri(ContainerFixture containers) : IAsyncLif
             """);
         return (string)(await cmd.ExecuteScalarAsync(Ct))!;
     }
+}
+
+/// <summary>Review 2 R2-1: <see cref="AradaSilenRolDeposu"/>'nun hedefi ve sonucu.</summary>
+internal sealed class AradaSilme
+{
+    public IServiceProvider? Kok { get; set; }
+
+    /// <summary>Okunduğu ilk anda silinecek rol; null iken depo yalnızca aktarır.</summary>
+    public Guid? Hedef { get; set; }
+
+    public bool Silindi { get; private set; }
+
+    /// <summary>Bir kez tetiklenir: silmenin kendi okuması yeniden tetiklemez.</summary>
+    public bool Tetikle(Guid id)
+    {
+        if (Silindi || Hedef != id)
+        {
+            return false;
+        }
+
+        Silindi = true;
+        return true;
+    }
+}
+
+/// <summary>
+/// Gerçek rol deposunu sarar. Hedef rol ilk kez okunduğunda, okumayı döndürmeden önce rolü ayrı bir scope'ta
+/// <see cref="DeleteRoleHandler"/> ile siler: yarışın "okuduktan sonra silindi" sırası belirlenimci olarak kurulur.
+/// </summary>
+internal sealed class AradaSilenRolDeposu(IRoleRepository ic, AradaSilme arada) : IRoleRepository
+{
+    public static void Kaydet(IServiceCollection services, AradaSilme arada)
+    {
+        var asil = services.Single(d => d.ServiceType == typeof(IRoleRepository));
+        services.Remove(asil);
+        services.AddScoped<IRoleRepository>(sp =>
+            new AradaSilenRolDeposu((IRoleRepository)ActivatorUtilities.CreateInstance(sp, asil.ImplementationType!), arada));
+    }
+
+    public async Task<Role?> FindByIdAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var rol = await ic.FindByIdAsync(id, cancellationToken);
+        if (rol is not null && arada.Tetikle(id))
+        {
+            await using var scope = arada.Kok!.CreateAsyncScope();
+            var silme = await scope.ServiceProvider.GetRequiredService<DeleteRoleHandler>().HandleAsync(id, cancellationToken);
+            Assert.True(silme.IsSuccess, "arada silme başarılı olmalı");
+        }
+
+        return rol;
+    }
+
+    public Task<IReadOnlyList<(Role Role, int UserCount)>> ListWithUserCountsAsync(CancellationToken cancellationToken) =>
+        ic.ListWithUserCountsAsync(cancellationToken);
+
+    public Task<Role?> FindByNormalizedNameAsync(string normalizedName, CancellationToken cancellationToken) =>
+        ic.FindByNormalizedNameAsync(normalizedName, cancellationToken);
+
+    public Task<int> CountUsersAsync(Guid roleId, CancellationToken cancellationToken) => ic.CountUsersAsync(roleId, cancellationToken);
+
+    public void Add(Role role) => ic.Add(role);
+
+    public void Remove(Role role) => ic.Remove(role);
+
+    public Task SaveChangesAsync(CancellationToken cancellationToken) => ic.SaveChangesAsync(cancellationToken);
 }

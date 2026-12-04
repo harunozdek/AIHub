@@ -49,6 +49,9 @@ Bu terimler **kodda da aynı (İngilizce) biçimleriyle** geçer, böylece sözl
   - Süper Admin bir kullanıcıyı yalnızca Süper Admin pasifleştirir ya da etkinleştirir.
   - Açılışta oluşturulan ilk yönetici Süper Admin'dir. Panelden eklenen kullanıcı, rol seçimi (Spec 0023) gelene
     kadar "Tam yetki" rolünü alır.
+  - **Geçiş (bu sürümün ilk açılışı):** Sistemde ilk oluşturulan aktif kullanıcı Süper Admin olur; hiç aktif kullanıcı
+    yoksa ilk oluşturulan kullanıcı olur. Öteki bütün kullanıcılar "Tam yetki" rolüne alınır; kimsenin erişimi
+    değişmez. Aktif Süper Admin yoksa API her açılışta bir uyarı loglar.
 
 ## Key domain invariants
 

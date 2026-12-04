@@ -99,6 +99,12 @@ Teslim iki parçadır, tek depoda: **.NET 10 backend** (`src/`) ve **Next.js yö
 
   - `GET /api/me` kullanıcının rol adını, Süper Admin olup olmadığını ve etkin yetki kodlarını döner; panel menüyü
     ve düğmeleri buna göre gösterir (Spec 0024). Log kabulü (API anahtarı) ve `/health` bu modelin dışındadır.
+  - `RequirePermission` ve `AllowAnyPanelUser` panel politikasını da ekler: endpoint bir grubun dışında tanımlansa
+    bile panel oturumu ve yetki ister (review 1, F-1). Eşleme testi (`YetkiEslemeTestleri`) her `/api/` ucunda hem
+    metadata'yı hem panel politikasını arar.
+  - Geçiş (`RollerVeYetkiler` migration'ı): iki rol sabit kimliklerle eklenir. İlk oluşturulan aktif kullanıcı (yoksa ilk
+    kullanıcı) Süper Admin, öteki herkes "Tam yetki" olur, sonra `users.role_id` zorunlu yapılır. Aktif Süper Admin
+    yoksa açılışta `BootstrapAdmin` uyarı loglar.
 - **Panel okuma yüzeyi (Spec 0002):** `GET /api/panel/logs`, `/api/panel/logs/{id}` ve
   `/api/panel/services` salt okunurdur. Okuma tarafı yazma deposundan ayrı bir arayüzle
   (`ILogEntryReader`) çalışır. Testlerin kanıtladığı: panel yüzeyindeki her uç yalnızca GET kabul

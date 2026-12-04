@@ -1,6 +1,6 @@
 # Spec 0022 — Rol ve yetki modeli, Süper Admin ve backend koruması
 
-- Status: Approved
+- Status: In progress
 - Mode: lite
 - Plan: `specs/plans/0022-plan.md`
 - Source: İstek "uygulama rol ve yetkilendirme mekanizması kur, en üst rol superadmin olsun, bu role sahip bir kişi

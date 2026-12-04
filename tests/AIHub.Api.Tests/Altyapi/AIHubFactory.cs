@@ -141,7 +141,8 @@ public sealed class AIHubFactory(ContainerFixture containers) : WebApplicationFa
         if (user is null)
         {
             scope.ServiceProvider.GetRequiredService<CreateUserHandler>()
-                .HandleAsync(new CreateUserCommand(PanelTestUserName, "Panel Testi", PanelTestPassword, null), CancellationToken.None)
+                // "Tam yetki" açıkça verilir: panel dışı çağrıda rol verilmezse kullanıcı "Yetkisiz" olur (Spec 0023, R-6; plan 0023, D-1).
+                .HandleAsync(new CreateUserCommand(PanelTestUserName, "Panel Testi", PanelTestPassword, null, Role.FullAccessId), CancellationToken.None)
                 .GetAwaiter().GetResult();
             user = users.FindByNormalizedNameAsync(normalized, CancellationToken.None).GetAwaiter().GetResult()!;
         }

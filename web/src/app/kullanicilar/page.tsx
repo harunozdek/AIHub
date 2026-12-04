@@ -21,8 +21,13 @@ export default async function KullanicilarPage() {
     throw new Error("Kullanıcılar okunamadı.");
   }
 
+  if (!me) {
+    // Review 1 F-5: rol okunamazsa form Süper Admin'e rol alanı olmadan ve yanlış "Yetkisiz" notuyla çizilir; yeniden dene.
+    throw new Error("Kullanıcının kendi bilgisi okunamadı.");
+  }
+
   let roller: RoleRow[] | null = null;
-  if (me?.role.isSuperAdmin) {
+  if (me.role.isSuperAdmin) {
     const rolSonucu = await listRoles("/kullanicilar");
     if (!rolSonucu.ok) {
       throw new Error("Roller okunamadı.");

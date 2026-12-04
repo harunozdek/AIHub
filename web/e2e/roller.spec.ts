@@ -79,6 +79,8 @@ async function tamYetkiliGiris(page: Page) {
 test("AC-10 menüde Log kaynakları'ndan sonra Roller; sıralama, Sabit rol etiketi, yetki adları ve kullanıcı sayısı; sabit rolde düğme yok", async ({ page }) => {
   const ad = yeniRolAdi();
   await girisYap(page, EKRAN);
+  // Bağlantı layout'u bekletmemek için Suspense içinde sonradan gelir; sıra, gelince okunur.
+  await expect(page.getByRole("navigation").getByRole("link", { name: "Roller" })).toBeVisible();
   const baglantilar = await page.getByRole("navigation").getByRole("link").allTextContents();
   expect(baglantilar.indexOf("Roller"), "Roller, Log kaynakları'ndan hemen sonra").toBe(baglantilar.indexOf("Log kaynakları") + 1);
 
@@ -146,8 +148,9 @@ test("AC-10 liste okunamazsa yeniden dene görünür; düzelince liste gelir", a
 
 test("AC-10 Süper Admin olmayan kullanıcı menüde Roller'i görmez; adresi açınca yetkiniz yok görür, liste gösterilmez", async ({ page }) => {
   await tamYetkiliGiris(page);
-  await expect(page.getByRole("navigation").getByRole("link", { name: "Roller" })).toHaveCount(0);
+  // goto belge yüklenene kadar bekler: Suspense içindeki bağlantının akışı bitmiştir, yokluğu anlamlıdır.
   await page.goto(appUrl(EKRAN));
+  await expect(page.getByRole("navigation").getByRole("link", { name: "Roller" })).toHaveCount(0);
   await expect(page.getByText("Bu sayfayı görme yetkiniz yok.")).toBeVisible();
   await expect(page.getByRole("table")).toHaveCount(0);
   await expect(arti(page)).toHaveCount(0);

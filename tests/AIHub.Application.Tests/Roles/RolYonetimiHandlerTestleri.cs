@@ -139,4 +139,20 @@ public sealed class RolYonetimiHandlerTestleri
         Assert.Equal([Permissions.UsersView, Permissions.UsersManage], z.EffectivePermissions);
         Assert.Equal(1, liste.Single(r => r.Name == Role.FullAccessName).UserCount);
     }
+
+    /// <summary>Review 1 F-1: özel roller Türkçe alfabeye göre sıralanır; kod noktası sırası Ç, Ö, Ş, Ü'yü Z'den sonraya atar.</summary>
+    [Fact]
+    public async Task Liste_ozel_rolleri_turkce_alfabeye_gore_buyuk_kucuk_harf_duyarsiz_siralar()
+    {
+        foreach (var ad in new[] { "Zeta", "Üretim", "şube", "Öğrenci işleri", "Destek", "Çağrı merkezi", "ılık", "Ceza" })
+        {
+            Assert.True((await Kaydedici().HandleAsync(new SaveRoleCommand(null, ad, []), CancellationToken.None)).IsSuccess);
+        }
+
+        var liste = await new ListRolesHandler(_roller).HandleAsync(CancellationToken.None);
+
+        Assert.Equal(
+            [Role.SuperAdminName, Role.NoAccessName, "Ceza", "Çağrı merkezi", "Destek", "ılık", "Öğrenci işleri", "şube", Role.FullAccessName, "Üretim", "Zeta"],
+            liste.Select(r => r.Name));
+    }
 }

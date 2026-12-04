@@ -82,10 +82,27 @@ public sealed class RolYonetimiTestleri(ContainerFixture containers) : IAsyncLif
         Assert.Equal(Permissions.AllCodes, Kodlar(roller[0], "effectivePermissions"));
         Assert.Equal(Role.NoAccessName, roller[1].GetProperty("name").GetString());
         Assert.True(roller[1].GetProperty("isFixed").GetBoolean());
-        var oteki = roller.Skip(2).Select(r => r.GetProperty("name").GetString()!).ToArray();
-        Assert.Equal(oteki.OrderBy(Role.Normalize, StringComparer.Ordinal), oteki);
+        Assert.All(roller.Skip(2), r => Assert.False(r.GetProperty("isFixed").GetBoolean()));
         Assert.Equal(Permissions.AllCodes, govde.GetProperty("permissions").EnumerateArray().Select(p => p.GetProperty("code").GetString()));
         Assert.Equal("manage", govde.GetProperty("permissions")[3].GetProperty("kind").GetString());
+    }
+
+    /// <summary>Review 1 F-1: özel roller Türkçe alfabeye göre sıralanır (Ç, C ile D arasında; Ö, Z'den önce).</summary>
+    [Fact]
+    public async Task AC1_Ozel_roller_turkce_alfabeye_gore_siralanir()
+    {
+        var super = await _factory.SuperAdminIstemcisiAsync();
+        var ek = Guid.NewGuid().ToString("N")[..8];
+        string[] beklenen = [$"Ceza {ek}", $"Çağrı {ek}", $"Destek {ek}", $"Öğrenci {ek}", $"Zeta {ek}"];
+        foreach (var ad in beklenen.Reverse())
+        {
+            Assert.Equal(HttpStatusCode.Created, (await super.PostAsJsonAsync("/api/roles", new { name = ad, permissions = Array.Empty<string>() }, Ct)).StatusCode);
+        }
+
+        var govde = await super.GetFromJsonAsync<JsonElement>("/api/roles", Ct);
+
+        var adlar = govde.GetProperty("roles").EnumerateArray().Select(r => r.GetProperty("name").GetString()!).Where(a => a.EndsWith(ek, StringComparison.Ordinal));
+        Assert.Equal(beklenen, adlar);
     }
 
     [Theory]

@@ -16,9 +16,11 @@ public sealed class User
         string passwordHash,
         Guid securityStamp,
         DateTimeOffset createdAt,
-        Guid? createdBy)
+        Guid? createdBy,
+        Guid roleId)
     {
         Id = id;
+        RoleId = roleId;
         UserName = userName;
         NormalizedUserName = normalizedUserName;
         DisplayName = displayName;
@@ -59,13 +61,17 @@ public sealed class User
 
     public DateTimeOffset? LastLoginAt { get; private set; }
 
+    /// <summary>Kullanıcının tek rolü (Spec 0022, R-2). Rol değişikliği bir sonraki istekte etkilidir (R-8).</summary>
+    public Guid RoleId { get; private set; }
+
     public static Result<User> Create(
         Guid id,
         UserName userName,
         string? displayName,
         string passwordHash,
         DateTimeOffset now,
-        Guid? createdBy)
+        Guid? createdBy,
+        Guid roleId)
     {
         if (DisplayNamePolicy.Validate(displayName) is { } displayNameError)
         {
@@ -80,7 +86,8 @@ public sealed class User
             passwordHash,
             Guid.NewGuid(),
             now.ToUniversalTime(),
-            createdBy));
+            createdBy,
+            roleId));
     }
 
     public bool IsLockedAt(DateTimeOffset now) => LockedUntil is { } until && until > now;

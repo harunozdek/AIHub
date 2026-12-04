@@ -78,7 +78,7 @@ internal sealed class SahteKullaniciDeposu : IUserRepository
 
     public User Ekle(string ad, string sifre = "dogru-sifre-123", bool aktif = true)
     {
-        var user = User.Create(Guid.CreateVersion7(), UserName.Create(ad).Value, ad, "h:" + sifre, DateTimeOffset.UnixEpoch, null).Value;
+        var user = User.Create(Guid.CreateVersion7(), UserName.Create(ad).Value, ad, "h:" + sifre, DateTimeOffset.UnixEpoch, null, Role.FullAccessId).Value;
         if (!aktif)
         {
             user.Deactivate(Guid.CreateVersion7(), DateTimeOffset.UnixEpoch);

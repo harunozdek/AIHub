@@ -109,6 +109,7 @@ veritabanı işleminde yazılır. Ayarlar `Ingestion` bölümündedir ve hepsi i
 - Kuyruk sınıra ulaşınca API loga "Log kuyruğu üst sınıra ulaştı" yazar. Kuyruktaki loglar silinmez. Tüketici
   yazdıkça kuyruk sınırın altına iner ve gönderimler kendiliğinden yeniden kabul edilir. Kuyruk sınırın %95'inin
   altına inince "üst sınırın altına indi" satırı yazılır. Kuyruk sınırda gidip gelirse uyarı tekrar tekrar yazılmaz.
+  Bu pay 20'den küçük sınırlarda bir mesajdan azdır; o sınırlarda uyarı her gidip gelişte yeniden yazılabilir.
 - Sınır yaklaşıktır: en çok önbellek süresi (100 ms) ve derinlik okuma süresi içinde gelen gönderimler kadar
   aşılabilir. Okuma normalde 1 ms'nin altındadır, aracı yavaşken uzayabilir.
 - Sınırı değiştirmek için `Ingestion:MaxQueueLength`'i (ör. `appsettings.Development.json`'da ya da

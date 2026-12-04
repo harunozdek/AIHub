@@ -65,7 +65,8 @@ Teslim iki parçadır, tek depoda: **.NET 10 backend** (`src/`) ve **Next.js yö
     - Kuyruk argümanı (`x-max-length`) bilerek kullanılmadı: argümanlar değiştirilemez, sınır her değiştiğinde
       kuyruğun silinmesi gerekirdi.
     - Sebep yalnızca doluluk durumu değiştiğinde loglanır: "ulaştı" bir kez, "altına indi" ancak sınırın %95'inin
-      altında. Kuyruk sınırda gidip gelirken log seli oluşmaz. Derinlik okunamazsa sınır o gönderimde uygulanmaz;
+      altında. Kuyruk sınırda gidip gelirken log seli oluşmaz (20'den küçük
+      sınırlarda %5 payı bir mesajdan azdır ve bu koruma işlemez). Derinlik okunamazsa sınır o gönderimde uygulanmaz;
       aracı erişilemezse yayın zaten 503 alır.
   - Ölçüm (AC-8, `IngestionYukTestleri`): 10 sn boyunca 1.000 log/sn'de kabul p95'i yerel makinede tek haneli ms,
     10.000 log son yanıtla birlikte DB'de. Eşikler: p95 < 200 ms, son yanıttan sonra 10 sn içinde tümü. İstekler

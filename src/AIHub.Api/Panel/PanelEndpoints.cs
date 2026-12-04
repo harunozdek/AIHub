@@ -2,6 +2,7 @@ using AIHub.Api.Auth;
 using AIHub.Application.Abstractions;
 using AIHub.Application.Dashboard;
 using AIHub.Application.Logs;
+using AIHub.Domain.Users;
 
 namespace AIHub.Api.Panel;
 
@@ -21,10 +22,11 @@ internal static class PanelEndpoints
                 return await next(context);
             });
 
-        panel.MapGet("/logs", ListAsync);
-        panel.MapGet("/logs/{id}", GetAsync);
-        panel.MapGet("/services", ListServicesAsync);
-        panel.MapGet("/dashboard", DashboardAsync);
+        // Spec 0022, R-6: endpoint ↔ yetki eşlemesi. Servis listesini yalnızca Loglar ekranı kullanır.
+        panel.MapGet("/logs", ListAsync).RequirePermission(Permissions.LogsView);
+        panel.MapGet("/logs/{id}", GetAsync).RequirePermission(Permissions.LogsView);
+        panel.MapGet("/services", ListServicesAsync).RequirePermission(Permissions.LogsView);
+        panel.MapGet("/dashboard", DashboardAsync).RequirePermission(Permissions.DashboardView);
         return app;
     }
 

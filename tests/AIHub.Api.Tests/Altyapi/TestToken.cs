@@ -44,5 +44,5 @@ public static class TestToken
 
     /// <summary>Depoya hiç yazılmamış bir kullanıcı: depo erişilemezken token üretmek için.</summary>
     public static User BellekteKullanici() =>
-        User.Create(Guid.CreateVersion7(), UserName.Create("bellekte").Value, "Bellekte", "yok", DateTimeOffset.UtcNow, null).Value;
+        User.Create(Guid.CreateVersion7(), UserName.Create("bellekte").Value, "Bellekte", "yok", DateTimeOffset.UtcNow, null, Role.FullAccessId).Value;
 }

@@ -30,6 +30,8 @@ builder.Services.AddLogIngestion(builder.Configuration);
 builder.Services.Configure<PanelTokenOptions>(builder.Configuration.GetSection(PanelTokenOptions.SectionName));
 var panelSigningKey = PanelTokenOptions.KeyFrom(builder.Configuration[$"{PanelTokenOptions.SectionName}:TokenSigningKey"]);
 builder.Services.AddSingleton<IPanelTokenIssuer, PanelTokenIssuer>();
+builder.Services.AddSingleton<IAuthorizationHandler, PanelPermissionHandler>();
+builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, PanelForbiddenResultHandler>();
 
 const string StoreUnavailableItem = "panel.storeUnavailable";
 
@@ -65,9 +67,15 @@ builder.Services
                 try
                 {
                     var validator = context.HttpContext.RequestServices.GetRequiredService<PanelSessionValidator>();
-                    if (!await validator.IsValidAsync(userId, stamp, context.HttpContext.RequestAborted))
+                    var session = await validator.ValidateAsync(userId, stamp, context.HttpContext.RequestAborted);
+                    if (session is null)
                     {
                         context.Fail("Oturum artık geçerli değil.");
+                    }
+                    else
+                    {
+                        // Spec 0022, R-8: rol ve yetkiler bu istekte depodan okundu; yetki denetimi bunları kullanır.
+                        context.HttpContext.Items[PanelPermissionExtensions.PanelSessionKey] = session;
                     }
                 }
                 catch (Exception ex) when (ex is DbException or TimeoutException || ex.InnerException is DbException)
@@ -106,7 +114,9 @@ builder.Services
 // uç noktaya erişmez (docs/security.md).
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy(AuthSchemes.IngestionPolicy, p => p.AddAuthenticationSchemes(ApiKeyAuthenticationHandler.SchemeName).RequireAuthenticatedUser())
-    .AddPolicy(AuthSchemes.PanelPolicy, p => p.AddAuthenticationSchemes(AuthSchemes.Panel).RequireAuthenticatedUser())
+    // Spec 0022: panel politikası, endpoint'in bağlı olduğu yetkiyi de ister (varsayılan ret, R-7).
+    .AddPolicy(AuthSchemes.PanelPolicy, p => p.AddAuthenticationSchemes(AuthSchemes.Panel).RequireAuthenticatedUser()
+        .AddRequirements(PanelPermissionRequirement.Instance))
     .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
 
 var app = builder.Build();

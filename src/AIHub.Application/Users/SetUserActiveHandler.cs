@@ -3,11 +3,15 @@ using AIHub.Domain.Common;
 
 namespace AIHub.Application.Users;
 
-public sealed record SetUserActiveCommand(Guid UserId, bool Active, Guid ActorId);
+/// <param name="ActorIsSuperAdmin">İşlemi yapan Süper Admin mi (Spec 0022, R-10).</param>
+public sealed record SetUserActiveCommand(Guid UserId, bool Active, Guid ActorId, bool ActorIsSuperAdmin = false);
 
 /// <summary>
 /// Pasifleştirme ve yeniden etkinleştirme. Kullanıcı kendini ve son aktif kullanıcıyı
 /// pasifleştiremez; pasifleştirme damgayı yeniler, açık oturum sonraki istekte düşer (Spec 0004, R-8).
+/// Süper Admin bir kullanıcıyı yalnızca Süper Admin pasifleştirir ya da etkinleştirir; son aktif Süper Admin
+/// pasifleştirilemez (Spec 0022, R-10). Kurallar aynı seri işlemde denetlenir: iki eşzamanlı istek son Süper Admin'i
+/// birlikte pasifleştiremez.
 /// </summary>
 public sealed class SetUserActiveHandler(IUserRepository users, IClock clock)
 {
@@ -26,6 +30,12 @@ public sealed class SetUserActiveHandler(IUserRepository users, IClock clock)
                 return Result<bool>.Failure(UserErrors.NotFound);
             }
 
+            var targetIsSuperAdmin = (await users.FindRoleOfAsync(user.Id, cancellationToken))?.IsSuperAdmin == true;
+            if (targetIsSuperAdmin && !command.ActorIsSuperAdmin)
+            {
+                return Result<bool>.Failure(UserErrors.Forbidden);
+            }
+
             if (user.IsActive == command.Active)
             {
                 return Result<bool>.Success(true);
@@ -40,6 +50,11 @@ public sealed class SetUserActiveHandler(IUserRepository users, IClock clock)
                 if (await users.CountActiveAsync(cancellationToken) <= 1)
                 {
                     return Result<bool>.Failure(UserErrors.CannotDeactivateLastActive);
+                }
+
+                if (targetIsSuperAdmin && await users.CountActiveSuperAdminsAsync(cancellationToken) <= 1)
+                {
+                    return Result<bool>.Failure(UserErrors.CannotDeactivateLastSuperAdmin);
                 }
 
                 user.Deactivate(command.ActorId, clock.UtcNow);

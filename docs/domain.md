@@ -18,7 +18,9 @@ Bu terimler **kodda da aynı (İngilizce) biçimleriyle** geçer, böylece sözl
 | Metadata | Kayda eşlik eden serbest anahtar/değer verisi (PostgreSQL `JSONB`) | Şemasızdır, ama maskelemeden muaf değildir |
 | RootCauseAnalysis | Bir LogEntry için AI'ın ürettiği kök neden analizi | Kesin teşhis değil, **öneri**dir; insan kararını değiştirmez |
 | Retention | Bir kaydın saklanma süresi; süre sonunda otomatik silinir | Yedekleme değil; silme politikasıdır |
-| User | Panele giriş yapan kişi: kullanıcı adı, görünen ad, şifre hash'i (ADR 0002, Spec 0004) | Log gönderen servis değildir; servisler API anahtarıyla gelir (ServiceName) |
+| User | Panele giriş yapan kişi: kullanıcı adı, görünen ad, şifre hash'i ve tek bir Role (ADR 0002, Spec 0004, Spec 0022) | Log gönderen servis değildir; servisler API anahtarıyla gelir (ServiceName) |
+| Permission | Sabit yetki listesinin bir öğesi: ekran başına Görüntüle ya da Yönet (ör. `log-sources.manage`) (Spec 0022, ADR 0005) | Panelden tanımlanmaz; kodla birlikte değişir. Yönet, aynı ekranın Görüntüle'sini kapsar |
+| Role | Adı olan ve Permission listesinden seçim taşıyan rol; her User'ın tam olarak bir rolü vardır (Spec 0022) | Süper Admin sabittir: bütün yetkilere sahiptir, değiştirilemez ve silinemez; rolleri yalnızca o yönetir. "Tam yetki" geçişte oluşturulan, bütün yetkileri taşıyan düzenlenebilir roldür |
 | MonitoredApp | Sağlığı izlenen uygulama: bir ServiceName ve bir sağlık adresi (Spec 0005) | Log göndermesi gerekmez; ServiceName log kayıtlarındakiyle birebir eşleşir |
 | LogSource | API anahtarıyla log gönderen uygulama: bir ServiceName ve en fazla bir aktif anahtar (Spec 0017) | MonitoredApp'ten bağımsızdır; aynı ServiceName ikisinde de olabilir. `AIHub.Api`/`AIHub.Panel` log kaynağı olamaz. Aktif/İptal durumu anahtarlardan hesaplanır. "Son log alınma", kaynağın anahtarıyla kabul edilen en son gönderimdir; en fazla 1 dk geriden gelir, anahtar değişse de korunur (Spec 0018). Bir anahtarın ilk kullanımında AIHub, `AIHub.Api` adına tek bir "bağlandı" kaydı yazar |
 | SystemActor | AIHub'ın kendi yaptığı işlemlerin "ekleyeni" (Spec 0008); sabit bir kimlik, listede görünen adı "Sistem" | Gerçek bir kullanıcı değildir, giriş yapmaz. AIHub'ın kendi kayıtları (`AIHub.Api`, `AIHub.Panel`) bununla eklenir |
@@ -38,8 +40,23 @@ Bu terimler **kodda da aynı (İngilizce) biçimleriyle** geçer, böylece sözl
   sızdırılamaz; silinmeyen log sınırsız büyüyen bir yetki yoluna dönüşür.
 - **BR-5:** RootCauseAnalysis yalnızca `Error` ve `Critical` seviyeli kayıtlar için üretilir, ve
   bir öneri olarak saklanır — LogEntry'nin kendi alanlarını değiştirmez.
+- **BR-6 (Spec 0022, ADR 0005):** Panel kullanıcısı yalnızca rolünün izin verdiği ekranları okur ve işlemleri
+  yapar; kural backend'de her istekte uygulanır, panel yalnızca gösterir ya da gizler. Spec 0002 ve 0004'teki
+  "giriş yapan her kullanıcı her şeyi görür ve yapar" kararı bu kuralla değişti.
+  - Okuma Görüntüle, değişiklik Yönet yetkisi ister. Kendi bilgisini okumak ve kendi şifresini değiştirmek
+    yalnızca giriş ister.
+  - Rol ya da yetki değişikliği bir sonraki istekte etkilidir; yeniden giriş gerekmez.
+  - Süper Admin bir kullanıcıyı yalnızca Süper Admin pasifleştirir ya da etkinleştirir.
+  - Açılışta oluşturulan ilk yönetici Süper Admin'dir. Panelden eklenen kullanıcı, rol seçimi (Spec 0023) gelene
+    kadar "Tam yetki" rolünü alır.
+  - **Geçiş (bu sürümün ilk açılışı):** Sistemde ilk oluşturulan aktif kullanıcı Süper Admin olur; hiç aktif kullanıcı
+    yoksa ilk oluşturulan kullanıcı olur. Öteki bütün kullanıcılar "Tam yetki" rolüne alınır; kimsenin erişimi
+    değişmez. Aktif Süper Admin yoksa API her açılışta bir uyarı loglar.
 
 ## Key domain invariants
+
+- Her zaman en az bir aktif Süper Admin vardır: son aktif Süper Admin pasifleştirilemez (Spec 0022, R-10). Yoksa
+  rolleri kimse yönetemez.
 
 - Bir LogEntry saklandıktan sonra **değişmez**: düzeltme yeni bir kayıt olur, mevcut kayıt
   güncellenmez. Log, olmuş bir olayın kaydıdır; geçmiş düzenlenmez.

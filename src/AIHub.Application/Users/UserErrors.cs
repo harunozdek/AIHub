@@ -18,5 +18,11 @@ public static class UserErrors
 
     public static readonly Error CannotDeactivateLastActive = new("user.cannotDeactivateLastActive", "Son aktif kullanıcı pasifleştirilemez.");
 
+    /// <summary>Spec 0022, R-10: son aktif Süper Admin pasifleştirilemez; aksi halde kimse rolleri yönetemezdi.</summary>
+    public static readonly Error CannotDeactivateLastSuperAdmin = new("user.cannotDeactivateLastSuperAdmin", "Son aktif Süper Admin pasifleştirilemez.");
+
+    /// <summary>Spec 0022, R-10: Süper Admin bir kullanıcıyı yalnızca Süper Admin değiştirebilir.</summary>
+    public static readonly Error Forbidden = new("user.forbidden", "Bu işlem için yetkiniz yok.");
+
     public static readonly Error CurrentPasswordInvalid = new("currentPassword.invalid", "Mevcut şifre hatalı.", "currentPassword");
 }

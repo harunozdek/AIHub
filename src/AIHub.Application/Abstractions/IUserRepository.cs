@@ -12,6 +12,18 @@ public interface IUserRepository
 
     Task<int> CountActiveAsync(CancellationToken cancellationToken);
 
+    /// <summary>Aktif Süper Admin sayısı: son aktif Süper Admin pasifleştirilemez (Spec 0022, R-10).</summary>
+    Task<int> CountActiveSuperAdminsAsync(CancellationToken cancellationToken);
+
+    /// <summary>Kullanıcının rolü; kullanıcı yoksa null.</summary>
+    Task<Role?> FindRoleOfAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Oturum doğrulaması (Spec 0022, R-8): kullanıcı ve rolü tek sorguda, izlemeden okunur. Her panel isteğinde
+    /// çağrılır; rol değişikliği bu yüzden bir sonraki istekte etkilidir.
+    /// </summary>
+    Task<(User User, Role Role)?> FindWithRoleAsync(Guid userId, CancellationToken cancellationToken);
+
     Task<IReadOnlyList<User>> ListAsync(CancellationToken cancellationToken);
 
     /// <summary>Kullanıcıyı ekler. Aynı normalize ad o arada eklenmişse <c>false</c> döner.</summary>

@@ -7,7 +7,7 @@ public class UserTestleri
     private static readonly DateTimeOffset Simdi = new(2026, 11, 2, 9, 0, 0, TimeSpan.Zero);
 
     private static User YeniKullanici(string ad = "ayse.yilmaz") =>
-        User.Create(Guid.CreateVersion7(), UserName.Create(ad).Value, "Ayşe Yılmaz", "hash", Simdi, null).Value;
+        User.Create(Guid.CreateVersion7(), UserName.Create(ad).Value, "Ayşe Yılmaz", "hash", Simdi, null, Role.FullAccessId).Value;
 
     [Theory]
     [InlineData("abc")]
@@ -70,9 +70,9 @@ public class UserTestleri
     {
         var ad = UserName.Create("ayse").Value;
 
-        Assert.False(User.Create(Guid.CreateVersion7(), ad, " ", "h", Simdi, null).IsSuccess);
-        Assert.False(User.Create(Guid.CreateVersion7(), ad, new string('a', 101), "h", Simdi, null).IsSuccess);
-        Assert.True(User.Create(Guid.CreateVersion7(), ad, new string('a', 100), "h", Simdi, null).IsSuccess);
+        Assert.False(User.Create(Guid.CreateVersion7(), ad, " ", "h", Simdi, null, Role.FullAccessId).IsSuccess);
+        Assert.False(User.Create(Guid.CreateVersion7(), ad, new string('a', 101), "h", Simdi, null, Role.FullAccessId).IsSuccess);
+        Assert.True(User.Create(Guid.CreateVersion7(), ad, new string('a', 100), "h", Simdi, null, Role.FullAccessId).IsSuccess);
     }
 
     [Fact]

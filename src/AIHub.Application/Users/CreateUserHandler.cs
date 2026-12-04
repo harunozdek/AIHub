@@ -4,7 +4,11 @@ using AIHub.Domain.Users;
 
 namespace AIHub.Application.Users;
 
-public sealed record CreateUserCommand(string? UserName, string? DisplayName, string? Password, Guid? CreatedBy);
+/// <summary>
+/// Rol verilmezse kullanıcı "Tam yetki" rolünü alır: rol seçimi Spec 0023'te gelene kadar bugünkü erişim korunur
+/// (Spec 0022, R-5). İlk yönetici Süper Admin rolüyle oluşturulur.
+/// </summary>
+public sealed record CreateUserCommand(string? UserName, string? DisplayName, string? Password, Guid? CreatedBy, Guid? RoleId = null);
 
 /// <summary>Yeni kullanıcı ekler; bütün alan hataları birlikte döner (Spec 0004, R-7, AC-7).</summary>
 public sealed class CreateUserHandler(IUserRepository users, IPasswordHasher hasher, IClock clock)
@@ -35,7 +39,8 @@ public sealed class CreateUserHandler(IUserRepository users, IPasswordHasher has
         }
 
         var now = clock.UtcNow;
-        var created = User.Create(Guid.CreateVersion7(now), userName.Value, command.DisplayName, hasher.Hash(command.Password!), now, command.CreatedBy);
+        var created = User.Create(Guid.CreateVersion7(now), userName.Value, command.DisplayName, hasher.Hash(command.Password!), now, command.CreatedBy,
+            command.RoleId ?? Role.FullAccessId);
         if (!created.IsSuccess)
         {
             return Result<Guid>.Failure(created.Errors);

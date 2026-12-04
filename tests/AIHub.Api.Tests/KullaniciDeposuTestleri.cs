@@ -96,10 +96,12 @@ public sealed class KullaniciDeposuTestleri(ContainerFixture containers) : IAsyn
         var b = await EkleAsync("yarisan-b");
         await using (var scope = factory.Services.CreateAsyncScope())
         {
-            // Açılışta oluşan ilk yönetici pasifleşir: aktif yalnızca a ve b kalır.
-            var yonetici = (await scope.ServiceProvider.GetRequiredService<ListUsersHandler>().HandleAsync(TestContext.Current.CancellationToken))
-                .Single(u => u.UserName == AIHubFactory.BootstrapUserName);
-            Assert.True(await PasiflestirAsync(yonetici.Id, a));
+            // Açılışta oluşan ilk yönetici pasifleşir: aktif yalnızca a ve b kalır. Spec 0022'den beri ilk yönetici tek
+            // aktif Süper Admin'dir ve API yoluyla pasifleştirilemez (R-10); kurulum bu yüzden doğrudan depoda yapılır.
+            // Yarışın iddiası (son aktif kullanıcı kuralı) değişmez.
+            var db = scope.ServiceProvider.GetRequiredService<AIHubDbContext>();
+            Assert.Equal(1, await db.Users.Where(u => u.UserName == AIHubFactory.BootstrapUserName)
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.IsActive, false), TestContext.Current.CancellationToken));
         }
 
         async Task<int> AktifSayisiAsync()

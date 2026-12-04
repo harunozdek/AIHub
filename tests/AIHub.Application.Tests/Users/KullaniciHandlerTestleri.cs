@@ -183,7 +183,7 @@ public class KullaniciHandlerTestleri
 
         Assert.True((await handler.HandleAsync(new SetUserActiveCommand(mehmet.Id, false, ayse.Id), CancellationToken.None)).IsSuccess);
 
-        Assert.False(await dogrulayici.IsValidAsync(mehmet.Id, eskiDamga, CancellationToken.None));
+        Assert.Null(await dogrulayici.ValidateAsync(mehmet.Id, eskiDamga, CancellationToken.None));
         Assert.False((await GirisYap("mehmet", Sifre)).IsSuccess);
         Assert.Equal(ayse.Id, mehmet.DeactivatedBy);
 
@@ -202,8 +202,8 @@ public class KullaniciHandlerTestleri
             .HandleAsync(new ChangePasswordCommand(ayse.Id, Simdi.AddHours(8), Sifre, "yepyeni-sifre-456"), CancellationToken.None);
 
         Assert.True(sonuc.IsSuccess);
-        Assert.False(await dogrulayici.IsValidAsync(ayse.Id, eskiDamga, CancellationToken.None));
-        Assert.True(await dogrulayici.IsValidAsync(ayse.Id, ayse.SecurityStamp, CancellationToken.None));
+        Assert.Null(await dogrulayici.ValidateAsync(ayse.Id, eskiDamga, CancellationToken.None));
+        Assert.NotNull(await dogrulayici.ValidateAsync(ayse.Id, ayse.SecurityStamp, CancellationToken.None));
         Assert.EndsWith(ayse.SecurityStamp.ToString(), sonuc.Value.Token);
         Assert.False((await GirisYap("ayse", Sifre)).IsSuccess);
         Assert.True((await GirisYap("ayse", "yepyeni-sifre-456")).IsSuccess);

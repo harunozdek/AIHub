@@ -1,5 +1,6 @@
 using AIHub.Application.Abstractions;
 using AIHub.Domain.Common;
+using AIHub.Domain.Users;
 
 namespace AIHub.Application.Users;
 
@@ -19,7 +20,7 @@ public sealed class BootstrapAdminHandler(IUserRepository users, CreateUserHandl
                 return Result<bool>.Success(false);
             }
 
-            var created = await create.HandleAsync(new CreateUserCommand(command.UserName, command.DisplayName, command.Password, null), cancellationToken);
+            var created = await create.HandleAsync(new CreateUserCommand(command.UserName, command.DisplayName, command.Password, null, Role.SuperAdminId), cancellationToken);
             return created.IsSuccess ? Result<bool>.Success(true) : Result<bool>.Failure(created.Errors);
         }, cancellationToken);
 }

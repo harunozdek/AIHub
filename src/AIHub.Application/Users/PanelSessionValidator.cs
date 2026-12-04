@@ -32,7 +32,4 @@ public sealed class PanelSessionValidator(IUserRepository users)
 
         return new PanelSession(user.Id, role.Name, role.IsSuperAdmin, role.EffectivePermissions());
     }
-
-    public async Task<bool> IsValidAsync(Guid userId, Guid securityStamp, CancellationToken cancellationToken) =>
-        await ValidateAsync(userId, securityStamp, cancellationToken) is not null;
 }

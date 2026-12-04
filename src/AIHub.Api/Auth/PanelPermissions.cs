@@ -16,14 +16,19 @@ internal sealed class PanelOnlyMetadata
 internal static class PanelPermissionExtensions
 {
     /// <summary>Endpoint'i bir yetkiye bağlar; yetkisi olmayan panel kullanıcısı 403 alır.</summary>
+    /// <remarks>
+    /// Panel politikasını da ekler: endpoint bir panel grubunun dışında tanımlansa bile panel oturumu ve yetki ister.
+    /// Yalnızca metadata yetmezdi; fallback politikası ApiKey şemasıyla doğrular (review 1, F-1). Grup politikayı zaten
+    /// veriyorsa aynı politika ikinci kez eklenir, sonuç değişmez.
+    /// </remarks>
     public static TBuilder RequirePermission<TBuilder>(this TBuilder builder, string code)
         where TBuilder : IEndpointConventionBuilder =>
-        builder.WithMetadata(new PermissionMetadata(code));
+        builder.WithMetadata(new PermissionMetadata(code)).RequireAuthorization(AuthSchemes.PanelPolicy);
 
     /// <summary>Endpoint'i "yalnızca giriş" olarak işaretler (R-7): bağlanmamış endpoint ile karıştırılmasın diye açıkça.</summary>
     public static TBuilder AllowAnyPanelUser<TBuilder>(this TBuilder builder)
         where TBuilder : IEndpointConventionBuilder =>
-        builder.WithMetadata(PanelOnlyMetadata.Instance);
+        builder.WithMetadata(PanelOnlyMetadata.Instance).RequireAuthorization(AuthSchemes.PanelPolicy);
 
     /// <summary>Bu istekte doğrulanmış panel oturumu (rol ve yetkiler); token doğrulamasında doldurulur.</summary>
     public static PanelSession? PanelSession(this HttpContext context) =>

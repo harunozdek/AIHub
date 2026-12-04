@@ -1,6 +1,6 @@
 # Spec 0023 — Rol yönetimi ekranı ve kullanıcıya rol atama
 
-- Status: Approved
+- Status: In progress
 - Mode: lite
 - Plan: `specs/plans/0023-plan.md`
 - Source: Spec 0022, C-7 bölünmesi (0022 → 0023 → 0024) ve 0022'nin ship kaydındaki "İzlenecekler" kısıtı (review 1

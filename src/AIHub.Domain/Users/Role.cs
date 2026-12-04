@@ -12,8 +12,12 @@ public sealed class Role
     /// <summary>Geçişte mevcut kullanıcılara verilen, bütün yetkileri taşıyan düzenlenebilir rol (C-5).</summary>
     public static readonly Guid FullAccessId = new("00000000-0000-7000-8000-000000000002");
 
+    /// <summary>Hiçbir yetkisi olmayan sabit rol (Spec 0023, R-1): Süper Admin olmayanın eklediği kullanıcı bunu alır.</summary>
+    public static readonly Guid NoAccessId = new("00000000-0000-7000-8000-000000000003");
+
     public const string SuperAdminName = "Süper Admin";
     public const string FullAccessName = "Tam yetki";
+    public const string NoAccessName = "Yetkisiz";
 
     /// <summary>EF için: alanlar okunurken doldurulur.</summary>
     private Role()
@@ -57,6 +61,29 @@ public sealed class Role
     /// <summary>Geçişin eklediği "Tam yetki" rolü: bütün yetkiler.</summary>
     public static Role FullAccess(DateTimeOffset createdAt) =>
         new(FullAccessId, FullAccessName, isSuperAdmin: false, Users.Permissions.AllCodes, createdAt.ToUniversalTime());
+
+    /// <summary>Sabit "Yetkisiz" rolü (Spec 0023, R-1; geçişin eklediği satırla aynı).</summary>
+    public static Role NoAccess(DateTimeOffset createdAt) =>
+        new(NoAccessId, NoAccessName, isSuperAdmin: false, [], createdAt.ToUniversalTime());
+
+    /// <summary>Sabit roller (Süper Admin ve Yetkisiz) değiştirilemez ve silinemez (Spec 0023, R-1). Kimlikten tanınır (plan 0023, risk 2).</summary>
+    public bool IsFixed => Id == SuperAdminId || Id == NoAccessId;
+
+    /// <summary>
+    /// Sabit olmayan rolün adını ve yetkilerini değiştirir (Spec 0023, R-2). Kurallar <see cref="RoleNamePolicy"/>'de;
+    /// çağıran önce doğrular. Sabit rolde çağrılması bir programlama hatasıdır.
+    /// </summary>
+    public void Update(string name, IEnumerable<string> permissions)
+    {
+        if (IsFixed)
+        {
+            throw new InvalidOperationException("Sabit rol değiştirilemez.");
+        }
+
+        Name = name.Trim();
+        NormalizedName = Normalize(name);
+        Permissions = permissions.Distinct(StringComparer.Ordinal).ToList();
+    }
 
     public static string Normalize(string name) => name.Trim().ToUpperInvariant();
 

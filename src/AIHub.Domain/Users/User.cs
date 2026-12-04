@@ -127,6 +127,9 @@ public sealed class User
         SecurityStamp = Guid.NewGuid();
     }
 
+    /// <summary>Kullanıcının rolünü değiştirir (Spec 0023, R-5); kurallar handler'dadır. Etki bir sonraki istektedir (0022 R-8).</summary>
+    public void ChangeRole(Guid roleId) => RoleId = roleId;
+
     public void Activate()
     {
         IsActive = true;

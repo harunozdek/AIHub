@@ -1,6 +1,6 @@
 # Spec 0021 — Logların toplu işlemle yazılması ve kuyruk üst sınırı
 
-- Status: In progress
+- Status: Shipped
 - Mode: lite
 - Plan: `specs/plans/0021-plan.md`
 - Source: İstek "3. part uygulamalardan loglar api ye geldiğinde bu isteği kuyruğa al, çok fazla aynı anda log
@@ -75,40 +75,52 @@ none — no user interface. Panelde değişen bir şey yoktur.
 - **Split:** Gerekmez — tek yetenek (yük altında güvenli yazım), 9 kriter.
 
 ## Acceptance criteria
-- [ ] AC-1 — Kuyrukta aynı anda bekleyen 450 log en az üç partide yazılır; bir partinin bütün kayıtları aynı
+- [x] AC-1 — Kuyrukta aynı anda bekleyen 450 log en az üç partide yazılır; bir partinin bütün kayıtları aynı
   veritabanı işleminde, hiçbir parti 200'den fazla kayıt içermez ve her log tek kayıttır. (R-1)
-- [ ] AC-2 — Sakin bir anda gönderilen tek log, partinin dolması beklenmeden en geç 1 saniye içinde
+- [x] AC-2 — Sakin bir anda gönderilen tek log, partinin dolması beklenmeden en geç 1 saniye içinde
   veritabanındadır. (R-2)
-- [ ] AC-3 — İçinde kalıcı veri hatası veren bir kayıt ve okunamayan bir mesaj bulunan bir partide geçerli
+- [x] AC-3 — İçinde kalıcı veri hatası veren bir kayıt ve okunamayan bir mesaj bulunan bir partide geçerli
   loglar yazılır; bozuk kayıt ve okunamayan mesaj ölü mesaj kuyruğundadır, hata kaydı yazılır, hiçbir geçerli
   log kaybolmaz ya da iki kez yazılmaz. (R-4)
-- [ ] AC-4 — Veritabanı bir parti yazılırken erişilemezse partinin hiçbir logu kaybolmaz; veritabanı geri
+- [x] AC-4 — Veritabanı bir parti yazılırken erişilemezse partinin hiçbir logu kaybolmaz; veritabanı geri
   gelince her biri tam olarak bir kez yazılır. (R-3)
-- [ ] AC-5 — Backend bir partiyi onaylamadan kapanırsa, yeniden başladığında partinin her logu tam olarak bir kez
+- [x] AC-5 — Backend bir partiyi onaylamadan kapanırsa, yeniden başladığında partinin her logu tam olarak bir kez
   veritabanındadır. (R-3)
-- [ ] AC-6 — Kuyruk sınıra ulaşmışken gönderim "sonra yeniden dene" yanıtı (Retry-After ile) alır; yanıtta iç
+- [x] AC-6 — Kuyruk sınıra ulaşmışken gönderim "sonra yeniden dene" yanıtı (Retry-After ile) alır; yanıtta iç
   ayrıntı yoktur ve kuyruktaki log sayısı değişmez. Kuyruk boşalınca aynı host yeniden başlatılmadan gönderimi
   kabul eder ve log yazılır. (R-5)
-- [ ] AC-7 — Parti boyutu, bekleme süresi ya da kuyruk üst sınırı sıfır veya negatifken açılış, alanın adını
+- [x] AC-7 — Parti boyutu, bekleme süresi ya da kuyruk üst sınırı sıfır veya negatifken açılış, alanın adını
   söyleyen bir hatayla durur; ayar verilmezse varsayılanlar 200 log, 250 ms ve 1.000.000 logdur. (R-6)
-- [ ] AC-8 — 10 saniye boyunca saniyede 1.000 log (toplam 10.000) gönderildiğinde hepsi kabul edilir, kabul
+- [x] AC-8 — 10 saniye boyunca saniyede 1.000 log (toplam 10.000) gönderildiğinde hepsi kabul edilir, kabul
   süresinin p95'i 200 ms altındadır, son gönderimden sonra 10 saniye içinde 10.000'inin hepsi veritabanındadır ve
   her biri tek kayıttır. (R-7)
-- [ ] AC-9 — Spec 0020 ve 0018 testlerinin davranış iddiaları değişmeden geçer (test altyapısı, ör. bekleme
+- [x] AC-9 — Spec 0020 ve 0018 testlerinin davranış iddiaları değişmeden geçer (test altyapısı, ör. bekleme
   süreleri, değişebilir; iddia gevşetilmez — E-2); mevcut testlerin tamamı geçer. (R-8)
 
 ## Definition of Done
-- [ ] Every acceptance criterion mapped to proof (test or reproducible observation)
-- [ ] `scripts/check` green
-- [ ] Independent review done; real findings fixed, noise rejected with written rationale
-- [ ] Docs / ADRs updated if behavior or architecture changed
-- [ ] Spec moved to `specs/done/` (it becomes immutable there)
+- [x] Every acceptance criterion mapped to proof (test or reproducible observation)
+- [x] `scripts/check` green
+- [x] Independent review done; real findings fixed, noise rejected with written rationale
+- [x] Docs / ADRs updated if behavior or architecture changed
+- [x] Spec moved to `specs/done/` (it becomes immutable there)
 
 ## Scorecard (fill at ship — honest numbers make the process improvable)
 | Metric | Value |
 |---|---|
-| Spec revisions | |
-| Fix rounds | |
-| Review findings: real / noise | |
-| Regressions introduced | |
-| Bugs escaped to production | |
+| Spec revisions | 1 (Revizyon 1, R-08: kuyruk sınırı uygulamada, yaklaşık ≤ 100 ms) |
+| Fix rounds | 2 |
+| Review findings: real / noise | 10 / 2. R1 real: F-1, F-2, F-3, F-4, N-1, N-2, N-3, N-4; R1 noise: N-5. R2 real: F-1, F-2. R3 noise: N-1. |
+| Regressions introduced | 0 |
+| Bugs escaped to production | 0 |
+
+## VERIFY ve ship kararları (harun.ozdek, 2026-12-04)
+Ayrıntılı triage kayıtları için plana bakın: `specs/plans/0021-plan.md`, "Review 1/2 triage" ve "Review 3" bölümleri.
+
+- **Kanıt:** HEAD 78c8b25'te tam check `CHECK GREEN (full, 9 steps, 1242 s)`: entegrasyon 279, e2e 138. Sonraki commit'ler yalnızca plan ve spec belgelerini değiştirdi.
+- **Yük ölçümü (AC-8):** gönderim hızı 1.000/sn; kabul p95 8 ms, p50 5 ms, en uzun 32 ms; son yanıtta 10.000 logun tümü DB'deydi.
+- **Kasıtlı bozma denemeleri** (geçici kopyada, commit'lenmedi):
+  - Parti kayıt kayıt yazıldı → `AC1_*` kırmızıya döndü (450 ayrı işlem).
+  - Kuyruk sınırı devre dışı bırakıldı → `KuyrukSiniriTestleri`'nin iki testi de kırmızıya döndü.
+- **G-1 (kabul, kanıt sınırı):** Yük testi istekleri süreç içi HTTP ile (`WebApplicationFactory` TestServer, Kestrel ve ağ yok) gönderir. Anahtar sorgusu, RabbitMQ onayı ve PostgreSQL gerçek konteynerlerdir. Ölçülen p95 (8 ms) ile eşik (200 ms) arasındaki fark ağ katmanını karşılar.
+- **G-2 (kabul, kanıt sınırı):** Sınır testleri önbellek süresini 0'a çeker ve sınırı kesin davranışla sınar. Üretimdeki 100 ms önbellekle oluşan küçük aşım payı (Revizyon 1) otomatik testte ayrıca ölçülmez; kodda ve belgelerde anlatılır.
+- **İzlenecekler:** Yalnızca SQLSTATE 22'nin kalıcı hata sayılması (0020 review N-5, C-4); Redis'in tamamen kaldırılması (CHANGE).

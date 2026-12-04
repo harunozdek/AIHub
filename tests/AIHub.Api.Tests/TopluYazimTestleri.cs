@@ -135,6 +135,36 @@ public sealed class TopluYazimTestleri(ContainerFixture containers)
         Assert.Empty(await TestVerisi.KuyrukIcerigiAsync(containers, kuyruk));
     }
 
+    /// <summary>
+    /// Review 1, F-2: parti depo hatası yüzünden elde tutulurken okunamayan mesaj ölü kuyruğa henüz gitmez. Ancak parti
+    /// yazılınca, ack'ten hemen önce gider; oturum bu arada kırılsaydı ölü kuyruğa ikinci kez düşerdi.
+    /// </summary>
+    [Fact]
+    public async Task Olu_mesaj_parti_yazilmadan_once_yayinlanmaz()
+    {
+        var servis = TestVerisi.YeniServisAdi();
+        var kuyruk = YeniKuyruk();
+        var gecerli = Girdi(servis, "gecerli");
+        var okunamayanKimlik = Guid.CreateVersion7().ToString();
+        await TestVerisi.KuyrugaTopluYayinlaAsync(containers, [(Encoding.UTF8.GetBytes("{bozuk"), okunamayanKimlik), Mesaj(gecerli)], kuyruk);
+        var depo = new GeciciHataliDepoSayaci(kalanHata: 6);
+
+        await using var factory = new AIHubFactory(containers)
+        {
+            QueueName = kuyruk,
+            TestServices = s => s.AddScoped<ILogEntryRepository>(sp =>
+                new GeciciHataliDepo(ActivatorUtilities.CreateInstance<LogEntryRepository>(sp), depo)),
+        };
+        _ = factory.CreateClient();
+
+        Assert.True(await TestVerisi.BekleAsync(() => Task.FromResult(depo.BasarisizDeneme >= 2), Kisa), "Geçici hata üretilmedi.");
+        Assert.Empty(await TestVerisi.KuyrukIcerigiAsync(containers, kuyruk + ".dead"));
+
+        Assert.True(await TestVerisi.BekleAsync(async () => (await TestVerisi.KayitlariOkuAsync(containers, servis)).Count == 1, Kisa));
+        Assert.True(await TestVerisi.BekleAsync(async () => (await TestVerisi.KuyrukIcerigiAsync(containers, kuyruk + ".dead")).Count == 1, Kisa));
+        Assert.Equal(okunamayanKimlik, Assert.Single(await TestVerisi.KuyrukIcerigiAsync(containers, kuyruk + ".dead")).MessageId);
+    }
+
     private async Task<IReadOnlyList<long>> IslemBoyutlariAsync(string servis)
     {
         await using var ds = NpgsqlDataSource.Create(containers.Postgres.GetConnectionString());

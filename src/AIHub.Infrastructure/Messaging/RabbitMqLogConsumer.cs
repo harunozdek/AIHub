@@ -172,6 +172,7 @@ internal sealed class RabbitMqLogConsumer(
     private async Task ProcessBatchAsync(IChannel channel, List<Teslim> batch, CancellationToken cancellationToken)
     {
         var valid = new List<(Teslim Delivery, LogEntry Entry)>(batch.Count);
+        var deadLetters = new List<(Teslim Delivery, string Reason)>();
         foreach (var delivery in batch)
         {
             if (QueuedMessages.TryDecode(delivery.Body) is { } entry)
@@ -181,11 +182,18 @@ internal sealed class RabbitMqLogConsumer(
             else
             {
                 // Okunamayan mesaj partiyi tıkamasın; incelenmek üzere ölü mesaj kuyruğuna taşınır (R-4).
-                await DeadLetterAsync(channel, delivery, "çözülemedi", cancellationToken);
+                deadLetters.Add((delivery, "çözülemedi"));
             }
         }
 
-        await PersistBatchWithRetryAsync(channel, valid, cancellationToken);
+        await PersistBatchWithRetryAsync(valid, deadLetters, cancellationToken);
+
+        // Ölü mesajlar ancak parti yazımı bittikten sonra, ack'ten hemen önce yayınlanır: parti uzun bir depo kesintisinde
+        // elde tutulurken oturum kırılırsa aynı mesaj ölü kuyruğa ikinci kez düşmez (review 1, F-2).
+        foreach (var (delivery, reason) in deadLetters)
+        {
+            await DeadLetterAsync(channel, delivery, reason, cancellationToken);
+        }
 
         // Teslim sırası korunur: son etiketle verilen toplu ack partideki bütün mesajları onaylar (plan 0021, risk 4).
         await channel.BasicAckAsync(batch[^1].Tag, multiple: true, cancellationToken);
@@ -197,7 +205,7 @@ internal sealed class RabbitMqLogConsumer(
     /// tek yazılır ve yalnızca reddedilen kayıt ölü mesaja gider (R-4; plan 0021, risk 5).
     /// </summary>
     private async Task PersistBatchWithRetryAsync(
-        IChannel channel, List<(Teslim Delivery, LogEntry Entry)> valid, CancellationToken cancellationToken)
+        List<(Teslim Delivery, LogEntry Entry)> valid, List<(Teslim Delivery, string Reason)> deadLetters, CancellationToken cancellationToken)
     {
         if (valid.Count == 0)
         {
@@ -219,7 +227,10 @@ internal sealed class RabbitMqLogConsumer(
                 logger.LogWarning(ex, "{Count} kayıtlık parti kalıcı bir veri hatası yüzünden yazılamadı; kayıtlar tek tek yazılacak.", valid.Count);
                 foreach (var (delivery, entry) in valid)
                 {
-                    await PersistOneWithRetryAsync(channel, delivery, entry, cancellationToken);
+                    if (!await PersistOneWithRetryAsync(delivery, entry, cancellationToken))
+                    {
+                        deadLetters.Add((delivery, "depo reddetti"));
+                    }
                 }
 
                 return;
@@ -234,7 +245,8 @@ internal sealed class RabbitMqLogConsumer(
         }
     }
 
-    private async Task PersistOneWithRetryAsync(IChannel channel, Teslim delivery, LogEntry entry, CancellationToken cancellationToken)
+    /// <summary>Kaydı kendi işleminde yazar; depo kalıcı olarak reddederse false döner (ölü mesaja gidecek).</summary>
+    private async Task<bool> PersistOneWithRetryAsync(Teslim delivery, LogEntry entry, CancellationToken cancellationToken)
     {
         var retryDelay = _options.PollInterval;
         while (true)
@@ -243,14 +255,13 @@ internal sealed class RabbitMqLogConsumer(
             {
                 await using var scope = scopeFactory.CreateAsyncScope();
                 await scope.ServiceProvider.GetRequiredService<PersistLogHandler>().HandleAsync(entry, cancellationToken);
-                return;
+                return true;
             }
             catch (Exception ex) when (QueuedMessages.IsPermanentDataError(ex))
             {
                 // Depo bu kaydı hiçbir denemede kabul etmeyecek; partinin geri kalanını durdurmasın (R-4).
                 logger.LogError(ex, "Mesaj {MessageId} depoya yazılamaz.", delivery.MessageId);
-                await DeadLetterAsync(channel, delivery, "depo reddetti", cancellationToken);
-                return;
+                return false;
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {

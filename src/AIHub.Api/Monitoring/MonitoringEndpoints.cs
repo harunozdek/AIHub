@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using AIHub.Api.Auth;
 using AIHub.Application.Monitoring;
+using AIHub.Domain.Users;
 
 namespace AIHub.Api.Monitoring;
 
@@ -25,10 +26,11 @@ internal static class MonitoringEndpoints
                 return await next(context);
             });
 
-        group.MapGet("/", ListAsync);
-        group.MapPost("/", AddAsync);
-        group.MapPut("/{id:guid}", UpdateAsync);
-        group.MapDelete("/{id:guid}", RemoveAsync);
+        // Spec 0022, R-6: okuma Görüntüle, değişiklik Yönet ister.
+        group.MapGet("/", ListAsync).RequirePermission(Permissions.MonitoredAppsView);
+        group.MapPost("/", AddAsync).RequirePermission(Permissions.MonitoredAppsManage);
+        group.MapPut("/{id:guid}", UpdateAsync).RequirePermission(Permissions.MonitoredAppsManage);
+        group.MapDelete("/{id:guid}", RemoveAsync).RequirePermission(Permissions.MonitoredAppsManage);
         return app;
     }
 

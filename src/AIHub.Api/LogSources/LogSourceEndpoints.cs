@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using AIHub.Api.Auth;
 using AIHub.Application.LogSources;
+using AIHub.Domain.Users;
 
 namespace AIHub.Api.LogSources;
 
@@ -23,10 +24,11 @@ internal static class LogSourceEndpoints
                 return await next(context);
             });
 
-        group.MapGet("/", ListAsync);
-        group.MapPost("/", AddAsync);
-        group.MapPost("/{id:guid}/key", RegenerateAsync);
-        group.MapDelete("/{id:guid}/key", RevokeAsync);
+        // Spec 0022, R-6: okuma Görüntüle; ekleme, anahtar yenileme ve iptali Yönet ister.
+        group.MapGet("/", ListAsync).RequirePermission(Permissions.LogSourcesView);
+        group.MapPost("/", AddAsync).RequirePermission(Permissions.LogSourcesManage);
+        group.MapPost("/{id:guid}/key", RegenerateAsync).RequirePermission(Permissions.LogSourcesManage);
+        group.MapDelete("/{id:guid}/key", RevokeAsync).RequirePermission(Permissions.LogSourcesManage);
         return app;
     }
 

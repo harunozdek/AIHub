@@ -23,6 +23,13 @@ internal static class BootstrapAdmin
             var users = scope.ServiceProvider.GetRequiredService<AIHub.Application.Abstractions.IUserRepository>();
             if (await users.AnyAsync(CancellationToken.None))
             {
+                // Spec 0022, E-1: geçişte hiç aktif kullanıcı yoksa Süper Admin pasif bir hesaptır; kimse rolleri
+                // yönetemez. Durum her açılışta, düzelene dek bildirilir.
+                if (await users.CountActiveSuperAdminsAsync(CancellationToken.None) == 0)
+                {
+                    logger.LogWarning("Aktif Süper Admin yok: rolleri kimse yönetemez. Süper Admin hesabını veritabanından etkinleştirin.");
+                }
+
                 return;
             }
         }

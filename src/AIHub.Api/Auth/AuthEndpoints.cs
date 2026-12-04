@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Claims;
 using AIHub.Application.Users;
+using AIHub.Domain.Users;
 
 namespace AIHub.Api.Auth;
 
@@ -23,11 +24,13 @@ internal static class AuthEndpoints
         var panel = app.MapGroup("/api")
             .RequireAuthorization(AuthSchemes.PanelPolicy)
             .AddEndpointFilter(NoStore);
-        panel.MapGet("/users", ListAsync);
-        panel.MapPost("/users", CreateAsync);
-        panel.MapPost("/users/{id:guid}/deactivate", (Guid id, ClaimsPrincipal user, SetUserActiveHandler handler, CancellationToken ct) => SetActiveAsync(id, false, user, handler, ct));
-        panel.MapPost("/users/{id:guid}/activate", (Guid id, ClaimsPrincipal user, SetUserActiveHandler handler, CancellationToken ct) => SetActiveAsync(id, true, user, handler, ct));
-        panel.MapPost("/me/password", ChangePasswordAsync);
+        // Spec 0022, R-6: endpoint ↔ yetki eşlemesi.
+        panel.MapGet("/users", ListAsync).RequirePermission(Permissions.UsersView);
+        panel.MapPost("/users", CreateAsync).RequirePermission(Permissions.UsersManage);
+        panel.MapPost("/users/{id:guid}/deactivate", (Guid id, HttpContext http, SetUserActiveHandler handler, CancellationToken ct) => SetActiveAsync(id, false, http, handler, ct)).RequirePermission(Permissions.UsersManage);
+        panel.MapPost("/users/{id:guid}/activate", (Guid id, HttpContext http, SetUserActiveHandler handler, CancellationToken ct) => SetActiveAsync(id, true, http, handler, ct)).RequirePermission(Permissions.UsersManage);
+        panel.MapGet("/me", MeAsync).AllowAnyPanelUser();
+        panel.MapPost("/me/password", ChangePasswordAsync).AllowAnyPanelUser();
         return app;
     }
 
@@ -63,18 +66,38 @@ internal static class AuthEndpoints
             : ProblemResponses.Validation(result.Errors, "Kullanıcı eklenemedi.");
     }
 
-    private static async Task<IResult> SetActiveAsync(Guid id, bool active, ClaimsPrincipal user, SetUserActiveHandler handler, CancellationToken cancellationToken)
+    private static async Task<IResult> SetActiveAsync(Guid id, bool active, HttpContext http, SetUserActiveHandler handler, CancellationToken cancellationToken)
     {
-        var result = await handler.HandleAsync(new SetUserActiveCommand(id, active, UserIdOf(user)), cancellationToken);
+        var actorIsSuperAdmin = http.PanelSession()?.IsSuperAdmin == true;
+        var result = await handler.HandleAsync(new SetUserActiveCommand(id, active, UserIdOf(http.User), actorIsSuperAdmin), cancellationToken);
         if (result.IsSuccess)
         {
             return Results.NoContent();
         }
 
-        return result.Errors.Contains(UserErrors.NotFound)
-            ? ProblemResponses.NotFound(UserErrors.NotFound.Message)
+        if (result.Errors.Contains(UserErrors.NotFound))
+        {
+            return ProblemResponses.NotFound(UserErrors.NotFound.Message);
+        }
+
+        // Spec 0022, R-10: Süper Admin'i yalnızca Süper Admin değiştirir; son aktif Süper Admin 409 alır.
+        return result.Errors.Contains(UserErrors.Forbidden)
+            ? Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: PanelForbiddenResultHandler.Title)
             : Results.Problem(statusCode: StatusCodes.Status409Conflict, title: result.Errors[0].Message);
     }
+
+    /// <summary>Kendi bilgisi: rol, Süper Admin olup olmadığı ve etkin yetki kodları (Spec 0022, R-9).</summary>
+    private static async Task<IResult> MeAsync(ClaimsPrincipal user, CurrentUserHandler handler, CancellationToken cancellationToken) =>
+        await handler.HandleAsync(UserIdOf(user), cancellationToken) is { } me
+            ? Results.Ok(new
+            {
+                id = me.Id,
+                userName = me.UserName,
+                displayName = me.DisplayName,
+                role = new { name = me.RoleName, isSuperAdmin = me.IsSuperAdmin },
+                permissions = me.Permissions,
+            })
+            : ProblemResponses.NotFound(UserErrors.NotFound.Message);
 
     /// <summary>Damga yenilenir; bu oturumun yeni token'ı döner, diğer oturumlar düşer (Spec 0004, R-9).</summary>
     private static async Task<IResult> ChangePasswordAsync(ChangePasswordRequest? request, ClaimsPrincipal user, ChangePasswordHandler handler, CancellationToken cancellationToken)

@@ -60,13 +60,17 @@ Teslim iki parçadır, tek depoda: **.NET 10 backend** (`src/`) ve **Next.js yö
       verilmemiş) mesaj sayısı ayrı bir kanaldan pasif bildirimle okunur ve `QueueDepthCacheTtl` (100 ms) boyunca
       önbellekte tutulur.
     - Sayı sınırdaysa gönderim 503 alır, kuyruktaki loglar silinmez. Sınır yaklaşıktır: en çok önbellek süresi
-      içinde gelenler kadar aşılabilir.
+      ve derinlik okuma süresi içinde gelenler kadar aşılabilir (okuma normalde < 1 ms; aracı ya da paylaşılan
+      bağlantının kapısı yavaşken `PublishTimeout`'a kadar).
     - Kuyruk argümanı (`x-max-length`) bilerek kullanılmadı: argümanlar değiştirilemez, sınır her değiştiğinde
       kuyruğun silinmesi gerekirdi.
-    - Sebep yalnızca dolu/boş geçişlerinde loglanır. Derinlik okunamazsa sınır o gönderimde uygulanmaz; aracı
-      erişilemezse yayın zaten 503 alır.
+    - Sebep yalnızca doluluk durumu değiştiğinde loglanır: "ulaştı" bir kez, "altına indi" ancak sınırın %95'inin
+      altında. Kuyruk sınırda gidip gelirken log seli oluşmaz. Derinlik okunamazsa sınır o gönderimde uygulanmaz;
+      aracı erişilemezse yayın zaten 503 alır.
   - Ölçüm (AC-8, `IngestionYukTestleri`): 10 sn boyunca 1.000 log/sn'de kabul p95'i yerel makinede tek haneli ms,
-    10.000 log son yanıtla birlikte DB'de. Eşikler: p95 < 200 ms, son yanıttan sonra 10 sn içinde tümü.
+    10.000 log son yanıtla birlikte DB'de. Eşikler: p95 < 200 ms, son yanıttan sonra 10 sn içinde tümü. İstekler
+    süreç içi HTTP ile (`WebApplicationFactory` TestServer, Kestrel ve soket yok) gönderilir. Anahtar sorgusu,
+    RabbitMQ yayın onayı ve PostgreSQL gerçek konteynerlerdir.
     - Kanal ya da bağlantı kapanınca tüketici artan aralıkla yeniden bağlanır; onaylanmamış mesajlar
       aracıda kuyruğa döner.
     - Teslim en az bir kezdir. Depo log kimliğiyle idempotenttir; yazım sırası garanti edilmez.

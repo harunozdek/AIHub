@@ -102,12 +102,15 @@ veritabanı işleminde yazılır. Ayarlar `Ingestion` bölümündedir ve hepsi i
 | `Ingestion:BatchMaxWait` | `00:00:00.250` | Az log geldiğinde partinin ilk logundan sonra en çok bu kadar beklenir |
 | `Ingestion:PrefetchCount` | 400 | Tüketicinin onaysız elinde tutabileceği mesaj; en az `BatchSize` olmalı |
 | `Ingestion:MaxQueueLength` | 1000000 | Kuyrukta bekleyen log bu sayıya ulaşınca yeni gönderimler 503 alır |
+| `Ingestion:QueueDepthCacheTtl` | `00:00:00.100` | Kuyruk derinliğinin önbellekte tutulma süresi; 0 her gönderimde okur |
 
-- Sıfır ya da negatif bir değer, ya da `BatchSize`'dan küçük `PrefetchCount`, API'nin açılışını alanın adını söyleyen
-  bir hatayla durdurur.
-- Sınıra ulaşıldığında API loga bir kez "Log kuyruğu üst sınıra ulaştı" yazar. Kuyruktaki loglar silinmez;
-  tüketici yazdıkça kuyruk sınırın altına iner, gönderimler kendiliğinden yeniden kabul edilir ("üst sınırın altına
-  indi" satırı). Sınır yaklaşıktır: en çok 100 ms içinde gelen gönderimler kadar aşılabilir.
+- Sıfır ya da negatif bir değer (`QueueDepthCacheTtl` için yalnızca negatif), ya da `BatchSize`'dan küçük
+  `PrefetchCount`, API'nin açılışını alanın adını söyleyen bir hatayla durdurur.
+- Kuyruk sınıra ulaşınca API loga "Log kuyruğu üst sınıra ulaştı" yazar. Kuyruktaki loglar silinmez. Tüketici
+  yazdıkça kuyruk sınırın altına iner ve gönderimler kendiliğinden yeniden kabul edilir. Kuyruk sınırın %95'inin
+  altına inince "üst sınırın altına indi" satırı yazılır. Kuyruk sınırda gidip gelirse uyarı tekrar tekrar yazılmaz.
+- Sınır yaklaşıktır: en çok önbellek süresi (100 ms) ve derinlik okuma süresi içinde gelen gönderimler kadar
+  aşılabilir. Okuma normalde 1 ms'nin altındadır, aracı yavaşken uzayabilir.
 - Sınırı değiştirmek için `Ingestion:MaxQueueLength`'i (ör. `appsettings.Development.json`'da ya da
   `Ingestion__MaxQueueLength` ortam değişkeniyle) ayarlayıp API'yi yeniden başlatmak yeterlidir; kuyruğa
   dokunmak gerekmez.

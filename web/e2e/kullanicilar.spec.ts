@@ -212,6 +212,8 @@ test("review 1 F-7 Rolü değiştir: kaydedilirken Kaydediliyor ve düğmeler de
     await sql("ALTER TABLE roles_e2e_ariza RENAME TO roles");
   }
   await pencere.getByRole("button", { name: "Vazgeç" }).click();
+  // Review 2 R2-2: hata yolunda liste yenilenmez; rolün değişmediği yeniden yüklenen sayfadan okunur.
+  await page.reload();
   await expect(satir(page, ad).getByRole("cell").nth(6)).toHaveText("Yetkisiz");
 });
 

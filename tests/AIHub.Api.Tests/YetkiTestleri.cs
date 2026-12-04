@@ -244,7 +244,9 @@ public sealed class YetkiTestleri(ContainerFixture containers) : IAsyncLifetime
     private async Task IzinliAsync(Uc uc, User kullanici)
     {
         var yanit = await GonderAsync(await HazirlaAsync(uc), kullanici);
-        Assert.True(yanit.IsSuccessStatusCode || yanit.StatusCode == HttpStatusCode.NotFound,
+        // Yalnızca rastgele kimlikle istenen log ayrıntısı 404 döner; öteki uçlar gerçek kaynakla başarılı olmalı (review 1, N-1).
+        var beklenenYok = uc.Yol.Contains("{log}", StringComparison.Ordinal);
+        Assert.True(beklenenYok ? yanit.StatusCode == HttpStatusCode.NotFound : yanit.IsSuccessStatusCode,
             $"{uc.Metot} {uc.Yol} yetkiyle {(int)yanit.StatusCode} döndü: {await yanit.Content.ReadAsStringAsync(Ct)}");
     }
 

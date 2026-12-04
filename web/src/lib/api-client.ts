@@ -43,6 +43,8 @@ export type ApiResult<T> =
   | { ok: false; kind: "validation"; errors: FieldErrors }
   | { ok: false; kind: "notFound" }
   | { ok: false; kind: "conflict"; message: string }
+  /** Spec 0023: giriş yapılmış ama yetki yok (403); sayfa "yetkiniz yok" durumunu gösterir. */
+  | { ok: false; kind: "forbidden" }
   | { ok: false; kind: "unavailable" };
 
 /**
@@ -91,6 +93,9 @@ async function request<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: strin
   if (response.status === 404) {
     return { ok: false, kind: "notFound" };
   }
+  if (response.status === 403) {
+    return { ok: false, kind: "forbidden" };
+  }
   if (response.status === 400) {
     const problem = (await response.json().catch(() => null)) as { errors?: FieldErrors } | null;
     if (problem?.errors) {
@@ -125,6 +130,9 @@ export type UserRow = {
   lastLoginAt: string | null;
   deactivatedAt: string | null;
   deactivatedBy: string | null;
+  /** Spec 0023, R-7. */
+  roleId: string;
+  roleName: string;
 };
 
 export type IssuedToken = { token: string; expiresAt: string };
@@ -169,7 +177,7 @@ export function listUsers(returnTo: string) {
   return get<UserRow[]>("/api/users", returnTo);
 }
 
-export function createUser(input: { userName: string; displayName: string; password: string }, returnTo: string) {
+export function createUser(input: { userName: string; displayName: string; password: string; roleId?: string }, returnTo: string) {
   return request<{ id: string }>("POST", "/api/users", returnTo, input);
 }
 
@@ -179,6 +187,73 @@ export function setUserActive(id: string, active: boolean, returnTo: string) {
 
 export function changePassword(input: { currentPassword: string; newPassword: string }, returnTo: string) {
   return request<IssuedToken>("POST", "/api/me/password", returnTo, input);
+}
+
+// --- Spec 0023: roller ve rol atama ---------------------------------------------------------------
+
+export type Me = {
+  id: string;
+  userName: string;
+  displayName: string;
+  role: { name: string; isSuperAdmin: boolean };
+  permissions: string[];
+};
+
+/** Sabit yetki listesinin bir öğesi; onay kutuları bu listeden çizilir (tek kaynak backend). */
+export type PermissionInfo = { code: string; screen: string; kind: "view" | "manage"; name: string };
+
+export type RoleRow = {
+  id: string;
+  name: string;
+  isFixed: boolean;
+  isSuperAdmin: boolean;
+  /** Rolde seçili kodlar (düzenleme penceresi bunları işaretler). */
+  permissions: string[];
+  /** Yönet'in kapsadığı Görüntüle dahil karşılanan kodlar; Süper Admin için hepsi. */
+  effectivePermissions: string[];
+  userCount: number;
+};
+
+export type RolesPayload = { roles: RoleRow[]; permissions: PermissionInfo[] };
+
+/**
+ * Kendi bilgisi (layout ve Kullanıcılar ekranı): yönlendirmez, hata olursa `null` döner (menü yalnızca "Roller" bağlantısını göstermez).
+ * Rol bir sonraki istekte etkilidir (0022 C-6): her çizimde okunur, çereze yazılmaz (plan 0023, risk 4).
+ */
+export async function getMeQuiet(): Promise<Me | null> {
+  const session = await getSession();
+  if (!session.accessToken || !process.env.API_BASE_URL) {
+    return null;
+  }
+  try {
+    const response = await fetch(new URL("/api/me", process.env.API_BASE_URL), {
+      headers: { Authorization: `Bearer ${session.accessToken}`, Accept: "application/json" },
+      cache: "no-store",
+    });
+    return response.ok ? ((await response.json()) as Me) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function listRoles(returnTo: string) {
+  return get<RolesPayload>("/api/roles", returnTo);
+}
+
+export function createRole(input: { name: string; permissions: string[] }, returnTo: string) {
+  return request<{ id: string }>("POST", "/api/roles", returnTo, input);
+}
+
+export function updateRole(id: string, input: { name: string; permissions: string[] }, returnTo: string) {
+  return request<null>("PUT", `/api/roles/${encodeURIComponent(id)}`, returnTo, input);
+}
+
+export function deleteRole(id: string, returnTo: string) {
+  return request<null>("DELETE", `/api/roles/${encodeURIComponent(id)}`, returnTo);
+}
+
+export function changeUserRole(id: string, roleId: string, returnTo: string) {
+  return request<null>("PUT", `/api/users/${encodeURIComponent(id)}/role`, returnTo, { roleId: roleId || null });
 }
 
 // --- Spec 0005: izlenen uygulamalar ve sağlık durumu ----------------------------------------------

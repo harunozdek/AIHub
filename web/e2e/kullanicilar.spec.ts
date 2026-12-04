@@ -55,6 +55,8 @@ test("AC-7 kurala uymayan alanlar ve alınmış kullanıcı adı alan yanında m
     await form.getByLabel("Kullanıcı adı").fill(ad);
     await form.getByLabel("Görünen ad").fill("x");
     await form.getByLabel("Başlangıç şifresi").fill(sifre);
+    // Spec 0023, R-6: rol seçilmezse rol hatası da döner ve ad çakışması denetlenmez; kurulum rol seçer (AC-14).
+    await form.getByLabel("Rol").selectOption({ label: "Tam yetki" });
     await form.getByRole("button", { name: "Kullanıcı ekle" }).click();
 
     const alanOgesi = form.getByLabel(alan);
@@ -104,6 +106,74 @@ test("AC-8 pasifleştirme onayından vazgeçilebilir; kullanıcı kendi satırı
 
   await expect(durum(page, ad)).toHaveText("Aktif");
   await expect(satir(page, "e2e-yonetici").getByRole("button")).toHaveCount(0);
+});
+
+// Spec 0023 — AC-12: Rol sütunu, rol seçimi ve "Rolü değiştir".
+
+test("AC-12 Süper Admin rol seçmeden kullanıcı ekleyemez; Rol sütunu atanan rolü gösterir", async ({ page }) => {
+  const ad = yeniKullaniciAdi();
+  await girisYap(page, "/kullanicilar");
+  const form = page.getByRole("form", { name: "Kullanıcı ekle" });
+
+  await form.getByLabel("Kullanıcı adı").fill(ad);
+  await form.getByLabel("Görünen ad").fill("Rolsüz");
+  await form.getByLabel("Başlangıç şifresi").fill(SIFRE);
+  await form.getByRole("button", { name: "Kullanıcı ekle" }).click();
+  const rol = form.getByLabel("Rol");
+  await expect(rol).toHaveAttribute("aria-invalid", "true");
+  await expect(rol).toHaveAccessibleDescription(/Rol seçin\./);
+  await expect(page.getByRole("cell", { name: ad, exact: true })).toHaveCount(0);
+
+  await kullaniciEkleUi(page, ad, SIFRE, "Rollü", "Yetkisiz");
+  await expect(page.getByRole("columnheader", { name: "Rol" })).toBeVisible();
+  await expect(satir(page, ad).getByRole("cell").nth(6)).toHaveText("Yetkisiz");
+});
+
+test("AC-12 Süper Admin başka kullanıcının rolünü değiştirir; Süper Admin seçilince uyarı görünür; kendi satırında düğme yok", async ({ page }) => {
+  const ad = yeniKullaniciAdi();
+  await girisYap(page, "/kullanicilar");
+  await kullaniciEkleUi(page, ad, SIFRE);
+  await expect(satir(page, "e2e-yonetici").getByRole("button", { name: /Rolü değiştir/ })).toHaveCount(0);
+
+  const dugme = satir(page, ad).getByRole("button", { name: `${ad}: Rolü değiştir` });
+  await dugme.click();
+  const pencere = page.getByRole("dialog", { name: "Rolü değiştir" });
+  await expect(pencere.getByRole("radio", { name: "Tam yetki" })).toBeChecked();
+  const uyari = pencere.getByText("Bu kullanıcı bütün yetkileri ve rol yönetimini alır.");
+  await expect(uyari).toHaveCount(0);
+  await pencere.getByRole("radio", { name: "Süper Admin" }).check();
+  await expect(uyari).toBeVisible();
+
+  await pencere.getByRole("radio", { name: "Yetkisiz" }).check();
+  await expect(uyari).toHaveCount(0);
+  await pencere.getByRole("button", { name: "Kaydet" }).click();
+  await expect(pencere).toBeHidden();
+  await expect(dugme).toBeFocused();
+  await expect(satir(page, ad).getByRole("cell").nth(6)).toHaveText("Yetkisiz");
+});
+
+test("AC-12 Süper Admin olmayan kullanıcı Rol sütununu görür; rol seçimi ve Rolü değiştir yoktur, Yetkisiz notu görünür", async ({ page }) => {
+  const yonetici = yeniKullaniciAdi();
+  await girisYap(page, "/kullanicilar");
+  await kullaniciEkleUi(page, yonetici, SIFRE, "Tam Yetkili", "Tam yetki");
+  await cikisYap(page);
+
+  await girisDene(page, yonetici, SIFRE);
+  await expect(page).toHaveURL(appUrl("/dashboard"));
+  await page.goto(appUrl("/kullanicilar"));
+  const form = page.getByRole("form", { name: "Kullanıcı ekle" });
+  await expect(page.getByRole("columnheader", { name: "Rol" })).toBeVisible();
+  await expect(form.getByLabel("Rol")).toHaveCount(0);
+  await expect(form).toContainText("Yeni kullanıcı 'Yetkisiz' rolüyle eklenir; rolü Süper Admin atar.");
+  await expect(page.getByRole("button", { name: /Rolü değiştir/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Roller" })).toHaveCount(0);
+
+  const yeni = yeniKullaniciAdi();
+  await form.getByLabel("Kullanıcı adı").fill(yeni);
+  await form.getByLabel("Görünen ad").fill("Yetkisiz Kişi");
+  await form.getByLabel("Başlangıç şifresi").fill(SIFRE);
+  await form.getByRole("button", { name: "Kullanıcı ekle" }).click();
+  await expect(satir(page, yeni).getByRole("cell").nth(6)).toHaveText("Yetkisiz");
 });
 
 test("AC-11 veri gelene kadar kullanıcılar ekranında yükleniyor durumu görünür", async ({ page }) => {

@@ -137,13 +137,17 @@ export async function suresiDolmusOturum(): Promise<string> {
   );
 }
 
-/** Kullanıcılar ekranından kullanıcı ekler (Spec 0004, AC-7); oturum açık olmalıdır. */
-export async function kullaniciEkleUi(page: Page, ad: string, sifre: string, gorunenAd = `Görünen ${ad}`): Promise<void> {
+/**
+ * Kullanıcılar ekranından kullanıcı ekler. e2e girişi Süper Admin'dir; Spec 0023 R-6 ile rol seçimi zorunludur. Varsayılan
+ * "Tam yetki": eklenen kullanıcının erişimi 0023'ten önceki gibi kalır (AC-14).
+ */
+export async function kullaniciEkleUi(page: Page, ad: string, sifre: string, gorunenAd = `Görünen ${ad}`, rol = "Tam yetki"): Promise<void> {
   await page.goto(appUrl("/kullanicilar"));
   const form = page.getByRole("form", { name: "Kullanıcı ekle" });
   await form.getByLabel("Kullanıcı adı").fill(ad);
   await form.getByLabel("Görünen ad").fill(gorunenAd);
   await form.getByLabel("Başlangıç şifresi").fill(sifre);
+  await form.getByLabel("Rol").selectOption({ label: rol });
   await form.getByRole("button", { name: "Kullanıcı ekle" }).click();
   await expect(form.getByText(`${ad} eklendi.`)).toBeVisible();
 }

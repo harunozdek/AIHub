@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { DownUyarisi } from "@/components/down-uyarisi";
+import { getMeQuiet } from "@/lib/api-client";
 import { getSession } from "@/lib/auth/session";
 import "./globals.css";
 
@@ -12,6 +13,8 @@ export const metadata: Metadata = {
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const session = await getSession();
   const signedIn = Boolean(session.accessToken);
+  // Spec 0023, C-3: "Roller" bağlantısı yalnızca Süper Admin'e görünür; kural backend'dedir, panel yalnızca gösterir.
+  const me = signedIn ? await getMeQuiet() : null;
 
   return (
     <html lang="tr">
@@ -32,6 +35,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
                   <Link href="/kullanicilar" className="hover:underline">Kullanıcılar</Link>
                   <Link href="/izlenen-uygulamalar" className="hover:underline">İzlenen uygulamalar</Link>
                   <Link href="/log-kaynaklari" className="hover:underline">Log kaynakları</Link>
+                  {me?.role.isSuperAdmin && <Link href="/roller" className="hover:underline">Roller</Link>}
                 </nav>
               )}
             </div>

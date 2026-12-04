@@ -183,6 +183,38 @@ test("review 1 F-6 seçilen rol bu arada silinmişse pencere Seçilen rol buluna
   }
 });
 
+test("review 1 F-7 Rolü değiştir: kaydedilirken Kaydediliyor ve düğmeler devre dışı; sistem yanıt vermezse genel hata, pencere açık, rol değişmez", async ({ page }) => {
+  const ad = yeniKullaniciAdi();
+  await girisYap(page, "/kullanicilar");
+  await kullaniciEkleUi(page, ad, SIFRE);
+
+  let pencere = await rolPenceresiniAc(page, ad);
+  await pencere.getByRole("radio", { name: "Yetkisiz" }).check();
+  const kilit = sqlInBackground("BEGIN; LOCK TABLE roles IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(3); COMMIT;");
+  await expect
+    .poll(() => sql("SELECT count(*) FROM pg_locks l JOIN pg_class c ON c.oid = l.relation WHERE c.relname = 'roles' AND l.mode = 'AccessExclusiveLock' AND l.granted"))
+    .toBe("1");
+  await pencere.getByRole("button", { name: "Kaydet" }).click();
+  await expect(pencere.getByRole("button", { name: "Kaydediliyor…" })).toBeDisabled();
+  await expect(pencere.getByRole("button", { name: "Vazgeç" })).toBeDisabled();
+  await kilit;
+  await expect(pencere).toBeHidden();
+  await expect(satir(page, ad).getByRole("cell").nth(6)).toHaveText("Yetkisiz");
+
+  pencere = await rolPenceresiniAc(page, ad);
+  await pencere.getByRole("radio", { name: "Tam yetki" }).check();
+  await sql("ALTER TABLE roles RENAME TO roles_e2e_ariza");
+  try {
+    await pencere.getByRole("button", { name: "Kaydet" }).click();
+    await expect(pencere.getByRole("alert")).toHaveText("İşlem şu anda yapılamıyor. Lütfen biraz sonra yeniden deneyin.");
+    await expect(pencere).toBeVisible();
+  } finally {
+    await sql("ALTER TABLE roles_e2e_ariza RENAME TO roles");
+  }
+  await pencere.getByRole("button", { name: "Vazgeç" }).click();
+  await expect(satir(page, ad).getByRole("cell").nth(6)).toHaveText("Yetkisiz");
+});
+
 test("AC-12 Süper Admin olmayan kullanıcı Rol sütununu görür; rol seçimi ve Rolü değiştir yoktur, Yetkisiz notu görünür", async ({ page }) => {
   const yonetici = yeniKullaniciAdi();
   await girisYap(page, "/kullanicilar");

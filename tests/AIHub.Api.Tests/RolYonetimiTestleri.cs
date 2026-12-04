@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using AIHub.Api.Tests.Altyapi;
 using AIHub.Application.Abstractions;
+using AIHub.Application.Roles;
 using AIHub.Application.Users;
 using AIHub.Domain.Users;
 using AIHub.Infrastructure.Persistence;
@@ -315,6 +316,52 @@ public sealed class RolYonetimiTestleri(ContainerFixture containers) : IAsyncLif
         finally
         {
             NpgsqlConnection.ClearPool(new NpgsqlConnection(baglanti));
+        }
+    }
+
+    /// <summary>
+    /// Review 1 F-2: rol silme ile o rolle kullanıcı ekleme aynı anda gelirse ikisi aynı kilitte sıraya girer: ya rol silinir
+    /// ve ekleme "Seçilen rol bulunamadı." alır ya da kullanıcı eklenir ve silme kullanıcı sayısıyla reddedilir. Yabancı
+    /// anahtar ihlali (500) oluşmaz. Yarış, şifre hash'i süresince açık kalan pencereyi denemek için birkaç kez kurulur.
+    /// </summary>
+    [Fact]
+    public async Task AC5_Rol_silme_ile_o_rolle_kullanici_ekleme_ayni_anda_gelirse_ikisi_sirayla_sonuclanir()
+    {
+        var super = await _factory.SuperAdminIstemcisiAsync();
+        var ekleyen = await _factory.IlkYoneticiAsync();
+        for (var i = 0; i < 5; i++)
+        {
+            var rol = await RolOlusturAsync(super);
+
+            async Task<AIHub.Domain.Common.Result<Guid>> EkleAsync()
+            {
+                await using var scope = _factory.Services.CreateAsyncScope();
+                return await scope.ServiceProvider.GetRequiredService<CreateUserHandler>().HandleAsync(
+                    new CreateUserCommand($"yaris-{Guid.NewGuid():N}"[..30], "Yarış", KullaniciSifresi, ekleyen.Id, rol, ActorIsSuperAdmin: true), Ct);
+            }
+
+            async Task<AIHub.Domain.Common.Result<bool>> SilAsync()
+            {
+                await using var scope = _factory.Services.CreateAsyncScope();
+                return await scope.ServiceProvider.GetRequiredService<DeleteRoleHandler>().HandleAsync(rol, Ct);
+            }
+
+            var eklemeGorevi = EkleAsync();
+            var silmeGorevi = SilAsync();
+            await Task.WhenAll(eklemeGorevi, silmeGorevi);
+            var ekleme = await eklemeGorevi;
+            var silme = await silmeGorevi;
+
+            Assert.True(ekleme.IsSuccess != silme.IsSuccess, $"deneme {i}: tam olarak biri başarılı olmalı");
+            if (silme.IsSuccess)
+            {
+                Assert.Equal(UserErrors.RoleNotFound, Assert.Single(ekleme.Errors));
+            }
+            else
+            {
+                Assert.Equal(RoleErrors.InUse(1).Message, Assert.Single(silme.Errors).Message);
+                Assert.Equal(rol, (await KullaniciAsync(ekleme.Value)).RoleId);
+            }
         }
     }
 

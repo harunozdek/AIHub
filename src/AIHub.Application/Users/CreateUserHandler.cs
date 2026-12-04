@@ -51,11 +51,6 @@ public sealed class CreateUserHandler(IUserRepository users, IRoleRepository rol
             return Result<Guid>.Failure(errors);
         }
 
-        if (await users.FindByNormalizedNameAsync(userName.Value.Normalized, cancellationToken) is not null)
-        {
-            return Result<Guid>.Failure(UserErrors.UserNameTaken);
-        }
-
         var now = clock.UtcNow;
         var created = User.Create(Guid.CreateVersion7(now), userName.Value, command.DisplayName, hasher.Hash(command.Password!), now, command.CreatedBy,
             command.RoleId ?? Role.NoAccessId);
@@ -64,8 +59,24 @@ public sealed class CreateUserHandler(IUserRepository users, IRoleRepository rol
             return Result<Guid>.Failure(created.Errors);
         }
 
-        return await users.AddAsync(created.Value, cancellationToken)
-            ? Result<Guid>.Success(created.Value.Id)
-            : Result<Guid>.Failure(UserErrors.UserNameTaken);
+        // Rolün varlığı ve ekleme, rol silmeyle aynı kilitte (review 1 F-2): silme ile ekleme yarışında ya rol bulunamaz
+        // ya da silme "Bu rolde N kullanıcı var." ile reddedilir; yabancı anahtar ihlali (500) oluşmaz. Şifre hash'i
+        // kilitten önce hesaplanır.
+        return await users.RunSerializedAsync(async () =>
+        {
+            if (command.RoleId is { } roleId && await roles.FindByIdAsync(roleId, cancellationToken) is null)
+            {
+                return Result<Guid>.Failure(UserErrors.RoleNotFound);
+            }
+
+            if (await users.FindByNormalizedNameAsync(userName.Value.Normalized, cancellationToken) is not null)
+            {
+                return Result<Guid>.Failure(UserErrors.UserNameTaken);
+            }
+
+            return await users.AddAsync(created.Value, cancellationToken)
+                ? Result<Guid>.Success(created.Value.Id)
+                : Result<Guid>.Failure(UserErrors.UserNameTaken);
+        }, cancellationToken);
     }
 }

@@ -32,6 +32,22 @@ public sealed class RolTestleri
         Assert.Equal("permissions", Assert.Single(RoleNamePolicy.Validate("Operatör", ["roles.manage"])).Field);
     }
 
+    [Theory]
+    [InlineData("Yetkisiz", "YETKİSİZ")]
+    [InlineData("Yetkisiz", "yetkısız")]
+    [InlineData("İzleyici", "izleyici")]
+    [InlineData("Süper Admin", " süper admİn ")]
+    public void Ad_karsilastirmasi_buyuk_kucuk_harf_ve_turkce_i_duyarsiz(string a, string b)
+    {
+        Assert.Equal(Role.Normalize(a), Role.Normalize(b));
+    }
+
+    [Fact]
+    public void Ad_karsilastirmasi_farkli_adlari_ayirir()
+    {
+        Assert.NotEqual(Role.Normalize("Okuyucu"), Role.Normalize("Okuyucu 2"));
+    }
+
     [Fact]
     public void Sabit_rol_super_admin_ve_yetkisiz_tam_yetki_sabit_degil()
     {

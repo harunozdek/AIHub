@@ -85,7 +85,12 @@ public sealed class Role
         Permissions = permissions.Distinct(StringComparer.Ordinal).ToList();
     }
 
-    public static string Normalize(string name) => name.Trim().ToUpperInvariant();
+    /// <summary>
+    /// Büyük/küçük harf duyarsız karşılaştırma anahtarı (0022 R-2, 0023 R-2). Türkçe i/ı/İ/I aynı harf sayılır:
+    /// İ ve ı önce i'ye katlanır, sonra <c>ToUpperInvariant</c> uygulanır (invariant dönüşüm ikisini de I yapmaz). Böylece
+    /// "YETKİSİZ", "yetkısız" ve "Yetkisiz" aynı addır.
+    /// </summary>
+    public static string Normalize(string name) => name.Trim().Replace('İ', 'i').Replace('ı', 'i').ToUpperInvariant();
 
     /// <summary>Rolün karşıladığı yetki kodları (Yönet'in kapsadığı Görüntüle dahil); Süper Admin için hepsi.</summary>
     public IReadOnlyList<string> EffectivePermissions() =>

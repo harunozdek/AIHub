@@ -111,7 +111,7 @@ public class KullaniciHandlerTestleri
     [InlineData("ayse", "kisa-sifre1", "password")]
     public async Task Kullanici_ekleme_kurala_uymayan_alani_alan_adiyla_reddeder(string ad, string sifre, string alan)
     {
-        var sonuc = await new CreateUserHandler(_depo, _hasher, _saat)
+        var sonuc = await new CreateUserHandler(_depo, new SahteRolDeposu(_depo), _hasher, _saat)
             .HandleAsync(new CreateUserCommand(ad, "Ayşe", sifre, null), CancellationToken.None);
 
         Assert.Contains(sonuc.Errors, e => e.Field == alan);
@@ -123,7 +123,7 @@ public class KullaniciHandlerTestleri
     {
         _depo.Ekle("ayse.yilmaz");
 
-        var sonuc = await new CreateUserHandler(_depo, _hasher, _saat)
+        var sonuc = await new CreateUserHandler(_depo, new SahteRolDeposu(_depo), _hasher, _saat)
             .HandleAsync(new CreateUserCommand("AYSE.Yilmaz", "Başka Ayşe", Sifre, null), CancellationToken.None);
 
         Assert.Equal(UserErrors.UserNameTaken, Assert.Single(sonuc.Errors));
@@ -134,12 +134,12 @@ public class KullaniciHandlerTestleri
     {
         var ekleyen = _depo.Ekle("yonetici");
 
-        var sonuc = await new CreateUserHandler(_depo, _hasher, _saat)
+        var sonuc = await new CreateUserHandler(_depo, new SahteRolDeposu(_depo), _hasher, _saat)
             .HandleAsync(new CreateUserCommand("mehmet", "Mehmet Kaya", Sifre, ekleyen.Id), CancellationToken.None);
 
         Assert.True(sonuc.IsSuccess);
         Assert.True((await GirisYap("mehmet", Sifre)).IsSuccess);
-        var liste = await new ListUsersHandler(_depo).HandleAsync(CancellationToken.None);
+        var liste = await new ListUsersHandler(_depo, new SahteRolDeposu(_depo)).HandleAsync(CancellationToken.None);
         var mehmet = Assert.Single(liste, u => u.UserName == "mehmet");
         Assert.Equal("yonetici", mehmet.CreatedBy);
         Assert.Equal(Simdi, mehmet.CreatedAt);
@@ -256,7 +256,7 @@ public class KullaniciHandlerTestleri
     [Fact]
     public async Task Ilk_yonetici_yalnizca_hic_kullanici_yokken_olusur_varken_hicbir_sey_degismez()
     {
-        var handler = new BootstrapAdminHandler(_depo, new CreateUserHandler(_depo, _hasher, _saat));
+        var handler = new BootstrapAdminHandler(_depo, new CreateUserHandler(_depo, new SahteRolDeposu(_depo), _hasher, _saat));
         var komut = new BootstrapAdminCommand("admin", "Yönetici", Sifre);
 
         Assert.True((await handler.HandleAsync(komut, CancellationToken.None)).Value);

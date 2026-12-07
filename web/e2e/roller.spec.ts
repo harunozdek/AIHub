@@ -435,3 +435,24 @@ test("verify B-1 AC-10 veri gelene kadar Roller ekranında yükleniyor durumu g�
   await kilit;
   await expect(page.getByRole("main").getByRole("table")).toBeVisible();
 });
+
+test("verify B-2 AC-11 silme işlenirken İşleniyor görünür, düğmeler ve × devre dışı; bitince rol silinir", async ({ page }) => {
+  const ad = yeniRolAdi();
+  await girisYap(page, EKRAN);
+  await rolEkle(page, ad);
+
+  await satir(page, ad).getByRole("button", { name: `${ad}: Sil` }).click();
+  const kilit = sqlInBackground("BEGIN; LOCK TABLE roles IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(3); COMMIT;");
+  await expect
+    .poll(() => sql("SELECT count(*) FROM pg_locks l JOIN pg_class c ON c.oid = l.relation WHERE c.relname = 'roles' AND l.mode = 'AccessExclusiveLock' AND l.granted"))
+    .toBe("1");
+  await pencere(page).getByRole("button", { name: "Sil", exact: true }).click();
+  await expect(pencere(page).getByRole("button", { name: "İşleniyor…" })).toBeDisabled();
+  await expect(pencere(page).getByRole("button", { name: "Vazgeç" })).toBeDisabled();
+  await expect(pencere(page).getByRole("button", { name: "Kapat" })).toBeDisabled();
+  await kilit;
+
+  await expect(pencere(page)).toHaveCount(0);
+  await expect(satir(page, ad)).toHaveCount(0);
+  expect(await sql(`SELECT count(*) FROM roles WHERE name = '${ad}'`)).toBe("0");
+});

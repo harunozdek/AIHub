@@ -420,3 +420,18 @@ test("AC-13 Kullanıcılar ekranında Rolü değiştir penceresi klavyeyle kulla
   await expect(p).toHaveCount(0);
   expect(await kapanistanSonraOdakta(page, dugme), "Esc'den sonra odak açan düğmede").toBe(true);
 });
+
+test("verify B-1 AC-10 veri gelene kadar Roller ekranında yükleniyor durumu görünür", async ({ page }) => {
+  await girisYap(page, EKRAN);
+
+  // Rol tablosu birkaç saniye kilitlenir: liste sorgusu bekler.
+  const kilit = sqlInBackground("BEGIN; LOCK TABLE roles IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(3); COMMIT;");
+  await expect
+    .poll(() => sql("SELECT count(*) FROM pg_locks l JOIN pg_class c ON c.oid = l.relation WHERE c.relname = 'roles' AND l.mode = 'AccessExclusiveLock' AND l.granted"))
+    .toBe("1");
+
+  await page.goto(appUrl(EKRAN), { waitUntil: "commit" });
+  await expect(page.getByRole("status").filter({ hasText: "Roller yükleniyor…" })).toBeVisible();
+  await kilit;
+  await expect(page.getByRole("main").getByRole("table")).toBeVisible();
+});

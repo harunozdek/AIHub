@@ -1,6 +1,6 @@
 # Spec 0023 — Rol yönetimi ekranı ve kullanıcıya rol atama
 
-- Status: In progress
+- Status: Shipped
 - Mode: lite
 - Plan: `specs/plans/0023-plan.md`
 - Source: Spec 0022, C-7 bölünmesi (0022 → 0023 → 0024) ve 0022'nin ship kaydındaki "İzlenecekler" kısıtı (review 1
@@ -123,54 +123,75 @@ değişikliklerinin denetim geçmişi.
   roller R-6'daki "Yetkisiz" kuralı olmadan çıkarsa 0022 F-2'deki yetki yükseltme açığı canlıda açık kalırdı.
 
 ## Acceptance criteria
-- [ ] AC-1 — Süper Admin geçerli adla ve seçilmiş yetkilerle rol oluşturur; rol listede görünür. Yalnızca Yönet seçilen
+- [x] AC-1 — Süper Admin geçerli adla ve seçilmiş yetkilerle rol oluşturur; rol listede görünür. Yalnızca Yönet seçilen
   ekranın Görüntüle yetkisi de rolde etkindir. (R-2)
-- [ ] AC-2 — Boş ad, yalnızca boşluk ve 51 karakterlik ad reddedilir; 50 karakterlik ad kabul edilir. Var olan bir adın
+- [x] AC-2 — Boş ad, yalnızca boşluk ve 51 karakterlik ad reddedilir; 50 karakterlik ad kabul edilir. Var olan bir adın
   büyük/küçük harf farklı yazımı (sabit rollerin adları dahil) "kullanılan ad" hatasıyla reddedilir. Reddedilen
   istekte rol oluşmaz. (R-2)
-- [ ] AC-3 — Süper Admin sabit olmayan bir rolün adını ve yetkilerini değiştirir; o roldeki kullanıcının aynı oturumla
+- [x] AC-3 — Süper Admin sabit olmayan bir rolün adını ve yetkilerini değiştirir; o roldeki kullanıcının aynı oturumla
   yaptığı bir sonraki istek yeni yetkiye göre değerlendirilir. (R-2, R-5)
-- [ ] AC-4 — Süper Admin ve Yetkisiz rolleri düzenlenemez ve silinemez; istek reddedilir, rol değişmez. "Tam yetki"
+- [x] AC-4 — Süper Admin ve Yetkisiz rolleri düzenlenemez ve silinemez; istek reddedilir, rol değişmez. "Tam yetki"
   düzenlenebilir ve kullanıcısı yokken silinebilir. (R-1)
-- [ ] AC-5 — Kullanıcısı olmayan rol silinir. Kullanıcısı olan (yalnızca pasif kullanıcısı olsa da) rolün silinmesi,
+- [x] AC-5 — Kullanıcısı olmayan rol silinir. Kullanıcısı olan (yalnızca pasif kullanıcısı olsa da) rolün silinmesi,
   kullanıcı sayısını söyleyen hatayla reddedilir ve rol değişmez. (R-3)
-- [ ] AC-6 — Süper Admin bir kullanıcının rolünü değiştirir (Süper Admin rolüne almak dahil, pasif kullanıcıda da);
+- [x] AC-6 — Süper Admin bir kullanıcının rolünü değiştirir (Süper Admin rolüne almak dahil, pasif kullanıcıda da);
   kullanıcının aynı oturumla yaptığı bir sonraki istek yeni role göre değerlendirilir. (R-5)
-- [ ] AC-7 — Süper Admin kendi rolünü değiştiremez. Son aktif Süper Admin başka role alınamaz ve sebebini söyleyen
+- [x] AC-7 — Süper Admin kendi rolünü değiştiremez. Son aktif Süper Admin başka role alınamaz ve sebebini söyleyen
   hatayla reddedilir; başka bir aktif Süper Admin varken Süper Admin bir başka Süper Admin'i başka role alabilir. (R-5)
-- [ ] AC-8 — Süper Admin kullanıcı eklerken rol seçmezse istek reddedilir; seçtiği rolle kullanıcı eklenir. Süper Admin
+- [x] AC-8 — Süper Admin kullanıcı eklerken rol seçmezse istek reddedilir; seçtiği rolle kullanıcı eklenir. Süper Admin
   olmayan ama Kullanıcılar: Yönet yetkisi olan kullanıcının eklediği kullanıcı "Yetkisiz" roldedir; aynı istekte bir rol
   gönderirse istek sabit 403 ile reddedilir ve kullanıcı oluşmaz. "Yetkisiz" roldeki kullanıcı yalnızca kendi bilgisini okur ve kendi
   şifresini değiştirir, öteki her panel isteğinde 403 alır. (R-1, R-6)
-- [ ] AC-9 — Süper Admin olmayan kullanıcı (bütün yetkilere sahip "Tam yetki" dahil) rolleri okuma, oluşturma,
+- [x] AC-9 — Süper Admin olmayan kullanıcı (bütün yetkilere sahip "Tam yetki" dahil) rolleri okuma, oluşturma,
   düzenleme, silme ve rol atamada 0022'nin sabit 403'ünü alır; veritabanı değişmez. Yeni işlemler eşleme testinde
   yetkiye bağlı görünür. (R-4, R-8)
-- [ ] AC-10 — Roller ekranı Süper Admin için listeyi R-4 ve States'teki sırayla ve alanlarla gösterir; yalnızca sabit
+- [x] AC-10 — Roller ekranı Süper Admin için listeyi R-4 ve States'teki sırayla ve alanlarla gösterir; yalnızca sabit
   roller varken "Henüz özel rol yok" görünür; liste yüklenemezse "yeniden dene" görünür. Süper Admin olmayan kullanıcı
   menüde "Roller" bağlantısını görmez ve adresi açınca "Bu sayfayı görme yetkiniz yok." görür. (R-4, C-3)
-- [ ] AC-11 — Roller ekranında ekleme, düzenleme ve silme akışları ile bütün pencere durumları (kaydediliyor, alan
+- [x] AC-11 — Roller ekranında ekleme, düzenleme ve silme akışları ile bütün pencere durumları (kaydediliyor, alan
   hataları, kullanıcısı olan rol hatası, genel hata, rol bulunamadı) States'teki gibi çalışır; Yönet işaretlenince
   Görüntüle işaretli ve devre dışı olur. (R-2, R-3)
-- [ ] AC-12 — Kullanıcılar ekranında Rol sütunu herkese görünür. Süper Admin için "Rolü değiştir" (kendi satırı hariç;
+- [x] AC-12 — Kullanıcılar ekranında Rol sütunu herkese görünür. Süper Admin için "Rolü değiştir" (kendi satırı hariç;
   Süper Admin seçilince uyarı görünür) ve
   zorunlu rol seçimi vardır; Süper Admin olmayan kullanıcıda bunlar yoktur ve "Yetkisiz" notu görünür. (R-7)
-- [ ] AC-13 — Pencereler klavyeyle kullanılır (odak, Tab tuzağı, Esc, odağın dönüşü), onay kutuları ve alan hataları
+- [x] AC-13 — Pencereler klavyeyle kullanılır (odak, Tab tuzağı, Esc, odağın dönüşü), onay kutuları ve alan hataları
   duyurulur; açık ve koyu temada axe taramasında WCAG 2.1 AA ihlali yoktur; 320 px'te taşma yoktur. (Accessibility)
-- [ ] AC-14 — Mevcut panel ve e2e testlerinin davranış iddiaları değişmeden geçer; yalnızca 0022 R-5'e dayanan "yeni
+- [x] AC-14 — Mevcut panel ve e2e testlerinin davranış iddiaları değişmeden geçer; yalnızca 0022 R-5'e dayanan "yeni
   kullanıcı Tam yetki alır" iddiaları R-6'ya göre güncellenir. (R-6)
 
 ## Definition of Done
-- [ ] Every acceptance criterion mapped to proof (test or reproducible observation)
-- [ ] `scripts/check` green
-- [ ] Independent review done; real findings fixed, noise rejected with written rationale
-- [ ] Docs / ADRs updated if behavior or architecture changed
-- [ ] Spec moved to `specs/done/` (it becomes immutable there)
+- [x] Every acceptance criterion mapped to proof (test or reproducible observation)
+- [x] `scripts/check` green
+- [x] Independent review done; real findings fixed, noise rejected with written rationale
+- [x] Docs / ADRs updated if behavior or architecture changed
+- [x] Spec moved to `specs/done/` (it becomes immutable there)
 
 ## Scorecard (fill at ship — honest numbers make the process improvable)
 | Metric | Value |
 |---|---|
-| Spec revisions | |
-| Fix rounds | |
-| Review findings: real / noise | |
-| Regressions introduced | |
-| Bugs escaped to production | |
+| Spec revisions | 0 |
+| Fix rounds | 2 |
+| Review findings: real / noise | 11 / 0. R1 real: F-1..F-8 (F-2: rol silme ile ekleme yarışında 500; F-3: null yetki öğesinde 500). R2 real: R2-1..R2-3. R3: temiz. VERIFY: B-1..B-3 test boşluğu, testle kapatıldı. |
+| Regressions introduced | 1, ship öncesi yakalandı: layout'un `/api/me` beklemesi 0004 AC-11 "yükleniyor" durumunu bozdu; tam check yakaladı, `63df28c` ile düzeltildi. |
+| Bugs escaped to production | 0 |
+
+## VERIFY ve ship kararları (harun.ozdek, 2026-12-07)
+Ayrıntılı triage ve verify kayıtları için plana bakın: `specs/plans/0023-plan.md`, "Review 1/2 triage", "Review 3" ve
+"Verify" bölümleri. Kriter ↔ test haritası planın "Criterion ↔ test map" bölümündedir.
+
+- **Kanıt:** HEAD 6ff9d5a'da tam check `CHECK GREEN (full, 9 steps, 1260 s)`: birim 376 (Architecture 6, Domain 168,
+  Application 177, Api 25), entegrasyon 324, e2e 159; başarısız ve atlanan test yok. Sonraki commit yalnızca spec ve
+  plan belgelerini değiştirir.
+- **AC-1..AC-14:** hepsi kanıtlı. AC-9'un beş Süper Admin ucu `AC9_*` Theory'sinde hem "Tam yetki" ile 403 hem Süper
+  Admin ile başarı olarak sınanıyor; eşleme testi `SuperAdminOnlyMetadata`'yı tanıyor.
+- **AC-14:** Mevcut testlerde değişen iddialar yalnızca R-6'ya dayananlar (D-5) ve kurulumdan türetilen "ekleyen"
+  (D-3); hiçbir assert zayıflatılmadı.
+- **Bozma kontrolü:** F-2, F-3 ve R2-1 düzeltmeleri geri alınınca testler düştü (23503, 500, 3/3). VERIFY'da eklenen
+  B-1..B-3 testleri ilgili kod geçici olarak bozulunca düştü; bozma commit edilmedi.
+- **B-4 (kabul, kanıt sınırı, D-4):** Son aktif Süper Admin'i başka role alma reddinin HTTP 409 yanıtı sırayla
+  kurulamaz. Kural handler düzeyinde kanıtlı (`RolYonetimiTestleri.AC7_Iki_super_admin_*`,
+  `RolHandlerTestleri.Rol_degistirme_son_aktif_*`); 409 eşlemesi HTTP'de sınanan "kendi rolü" vakasıyla ortak dal.
+- **B-5 (kabul, AC dışı):** F-5'in (`/kullanicilar` kendi bilgisi okunamazsa hata) testi yok.
+- **İzlenecekler:**
+  - Panelde yetkiye göre gösterme ve gizleme; "Yetkisiz" kullanıcıya anlamlı bir görünüm (0024, E-3).
+  - E-5: rol listesinde sayfalama ve sınır yok (plan risk 8); gerekirse ayrı CHANGE.

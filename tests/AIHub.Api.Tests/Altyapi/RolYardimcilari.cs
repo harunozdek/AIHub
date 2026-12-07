@@ -55,6 +55,10 @@ public static class RolYardimcilari
         await db.Users.Where(u => u.Id == kullaniciId).ExecuteUpdateAsync(s => s.SetProperty(u => u.RoleId, rolId));
     }
 
+    /// <summary>İlk yöneticinin (Süper Admin) token'ıyla panel istemcisi (Spec 0023).</summary>
+    public static async Task<HttpClient> SuperAdminIstemcisiAsync(this AIHubFactory factory) =>
+        factory.PanelIstemcisi(TestToken.Create(await factory.IlkYoneticiAsync()));
+
     /// <summary>Açılışta oluşturulan ilk yönetici (Süper Admin).</summary>
     public static async Task<User> IlkYoneticiAsync(this AIHubFactory factory)
     {

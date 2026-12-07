@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { DownUyarisi } from "@/components/down-uyarisi";
+import { RollerBaglantisi } from "@/components/roller-baglantisi";
 import { getSession } from "@/lib/auth/session";
 import "./globals.css";
 
@@ -32,6 +34,9 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
                   <Link href="/kullanicilar" className="hover:underline">Kullanıcılar</Link>
                   <Link href="/izlenen-uygulamalar" className="hover:underline">İzlenen uygulamalar</Link>
                   <Link href="/log-kaynaklari" className="hover:underline">Log kaynakları</Link>
+                  <Suspense fallback={null}>
+                    <RollerBaglantisi />
+                  </Suspense>
                 </nav>
               )}
             </div>

@@ -23,7 +23,8 @@ public sealed class YetkiEslemeTestleri(ContainerFixture containers)
         var uclar = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints;
 
         var panelUclari = PanelUclari(uclar).ToArray();
-        Assert.True(panelUclari.Length >= 18, $"Beklenenden az panel ucu bulundu ({panelUclari.Length}).");
+        // 0022: 18 uç; 0023: rol listesi, ekleme, düzenleme, silme ve kullanıcının rolünü değiştirme (5 uç).
+        Assert.True(panelUclari.Length >= 23, $"Beklenenden az panel ucu bulundu ({panelUclari.Length}).");
         Assert.Empty(Eslenmemis(panelUclari));
     }
 
@@ -46,12 +47,13 @@ public sealed class YetkiEslemeTestleri(ContainerFixture containers)
             .Where(u => !ModelDisi.Contains(Ad(u)));
 
     /// <summary>
-    /// Ne yetkiye bağlı ne "yalnızca giriş" olarak işaretli uçlar ile panel politikasını taşımayan uçlar. Panel politikası
-    /// olmadan metadata hiçbir şey denetlemez: istek fallback politikasıyla (API anahtarı) doğrulanırdı (review 1, F-1).
+    /// Ne yetkiye bağlı, ne "yalnızca giriş", ne "yalnızca Süper Admin" (Spec 0023) olarak işaretli uçlar ile panel politikasını
+    /// taşımayan uçlar. Panel politikası olmadan metadata hiçbir şey denetlemez: istek fallback politikasıyla (API anahtarı)
+    /// doğrulanırdı (review 1, F-1).
     /// Metadata türleri Api'de internal olduğu için adla tanınır.
     /// </summary>
     private static string[] Eslenmemis(IEnumerable<RouteEndpoint> uclar) =>
-        uclar.Where(u => !u.Metadata.Any(m => m.GetType().Name is "PermissionMetadata" or "PanelOnlyMetadata" or nameof(PermissionMetadataBenzeri))
+        uclar.Where(u => !u.Metadata.Any(m => m.GetType().Name is "PermissionMetadata" or "PanelOnlyMetadata" or "SuperAdminOnlyMetadata" or nameof(PermissionMetadataBenzeri))
                 || !u.Metadata.GetOrderedMetadata<IAuthorizeData>().Any(a => a.Policy == "Panel"))
             .Select(Ad)
             .Order()

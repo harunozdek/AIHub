@@ -4,6 +4,7 @@ using AIHub.Application.Ingestion;
 using AIHub.Application.Logs;
 using AIHub.Application.LogSources;
 using AIHub.Application.Monitoring;
+using AIHub.Application.Roles;
 using AIHub.Application.Users;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -25,6 +26,10 @@ public static class DependencyInjection
         services.AddScoped<BootstrapAdminHandler>();
         services.AddScoped<PanelSessionValidator>();
         services.AddScoped<CurrentUserHandler>();
+        services.AddScoped<ChangeUserRoleHandler>();
+        services.AddScoped<ListRolesHandler>();
+        services.AddScoped<SaveRoleHandler>();
+        services.AddScoped<DeleteRoleHandler>();
         services.AddScoped<AddMonitoredAppHandler>();
         services.AddScoped<RegisterSelfMonitoringHandler>();
         services.AddScoped<UpdateMonitoredAppHandler>();

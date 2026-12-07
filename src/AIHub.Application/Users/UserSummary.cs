@@ -1,6 +1,9 @@
 namespace AIHub.Application.Users;
 
-/// <summary>Kullanıcılar ekranının satırı; şifre hash'i, sayaç ve damga taşımaz (Spec 0004, R-11).</summary>
+/// <summary>
+/// Kullanıcılar ekranının satırı; şifre hash'i, sayaç ve damga taşımaz (Spec 0004, R-11). Rol kimliği ve adı Spec 0023,
+/// R-7'den.
+/// </summary>
 public sealed record UserSummary(
     Guid Id,
     string UserName,
@@ -10,4 +13,6 @@ public sealed record UserSummary(
     string? CreatedBy,
     DateTimeOffset? LastLoginAt,
     DateTimeOffset? DeactivatedAt,
-    string? DeactivatedBy);
+    string? DeactivatedBy,
+    Guid RoleId,
+    string RoleName);

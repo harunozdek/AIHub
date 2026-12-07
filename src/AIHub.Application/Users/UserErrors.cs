@@ -24,5 +24,16 @@ public static class UserErrors
     /// <summary>Spec 0022, R-10: Süper Admin bir kullanıcıyı yalnızca Süper Admin değiştirebilir.</summary>
     public static readonly Error Forbidden = new("user.forbidden", "Bu işlem için yetkiniz yok.");
 
+    /// <summary>Spec 0023, R-6: Süper Admin kullanıcı eklerken rol seçmelidir; rol değiştirirken de rol gerekir.</summary>
+    public static readonly Error RoleRequired = new("roleId.required", "Rol seçin.", "roleId");
+
+    public static readonly Error RoleNotFound = new("roleId.notFound", "Seçilen rol bulunamadı.", "roleId");
+
+    /// <summary>Spec 0023, R-5.</summary>
+    public static readonly Error CannotChangeOwnRole = new("user.cannotChangeOwnRole", "Kendi rolünüzü değiştiremezsiniz.");
+
+    /// <summary>Spec 0023, R-5: her zaman en az bir aktif Süper Admin kalır.</summary>
+    public static readonly Error CannotRemoveLastSuperAdmin = new("user.cannotRemoveLastSuperAdmin", "Son aktif Süper Admin başka bir role alınamaz.");
+
     public static readonly Error CurrentPasswordInvalid = new("currentPassword.invalid", "Mevcut şifre hatalı.", "currentPassword");
 }

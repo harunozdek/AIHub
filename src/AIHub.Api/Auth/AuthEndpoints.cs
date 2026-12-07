@@ -13,7 +13,9 @@ internal static class AuthEndpoints
 {
     public sealed record LoginRequest(string? UserName, string? Password);
 
-    public sealed record CreateUserRequest(string? UserName, string? DisplayName, string? Password);
+    public sealed record CreateUserRequest(string? UserName, string? DisplayName, string? Password, Guid? RoleId);
+
+    public sealed record ChangeRoleRequest(Guid? RoleId);
 
     public sealed record ChangePasswordRequest(string? CurrentPassword, string? NewPassword);
 
@@ -29,6 +31,8 @@ internal static class AuthEndpoints
         panel.MapPost("/users", CreateAsync).RequirePermission(Permissions.UsersManage);
         panel.MapPost("/users/{id:guid}/deactivate", (Guid id, HttpContext http, SetUserActiveHandler handler, CancellationToken ct) => SetActiveAsync(id, false, http, handler, ct)).RequirePermission(Permissions.UsersManage);
         panel.MapPost("/users/{id:guid}/activate", (Guid id, HttpContext http, SetUserActiveHandler handler, CancellationToken ct) => SetActiveAsync(id, true, http, handler, ct)).RequirePermission(Permissions.UsersManage);
+        // Spec 0023, R-5, R-8: kullanıcıya rol atamayı yalnızca Süper Admin yapar.
+        panel.MapPut("/users/{id:guid}/role", ChangeRoleAsync).RequireSuperAdmin();
         panel.MapGet("/me", MeAsync).AllowAnyPanelUser();
         panel.MapPost("/me/password", ChangePasswordAsync).AllowAnyPanelUser();
         return app;
@@ -56,14 +60,53 @@ internal static class AuthEndpoints
     private static async Task<IResult> ListAsync(ListUsersHandler handler, CancellationToken cancellationToken) =>
         Results.Ok(await handler.HandleAsync(cancellationToken));
 
-    private static async Task<IResult> CreateAsync(CreateUserRequest? request, ClaimsPrincipal user, CreateUserHandler handler, CancellationToken cancellationToken)
+    /// <summary>
+    /// Spec 0023, R-6: Süper Admin rolü seçer (zorunlu); Süper Admin olmayanın eklediği kullanıcı "Yetkisiz" olur ve rol
+    /// göndermesi 0022'nin sabit 403'üyle reddedilir (E-1).
+    /// </summary>
+    private static async Task<IResult> CreateAsync(CreateUserRequest? request, HttpContext http, CreateUserHandler handler, CancellationToken cancellationToken)
     {
+        var actorIsSuperAdmin = http.PanelSession()?.IsSuperAdmin == true;
         var result = await handler.HandleAsync(
-            new CreateUserCommand(request?.UserName, request?.DisplayName, request?.Password, UserIdOf(user)),
+            new CreateUserCommand(request?.UserName, request?.DisplayName, request?.Password, UserIdOf(http.User), request?.RoleId, actorIsSuperAdmin),
             cancellationToken);
-        return result.IsSuccess
-            ? Results.Created($"/api/users/{result.Value}", new { id = result.Value })
+        if (result.IsSuccess)
+        {
+            return Results.Created($"/api/users/{result.Value}", new { id = result.Value });
+        }
+
+        return result.Errors.Contains(UserErrors.Forbidden)
+            ? Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: PanelForbiddenResultHandler.Title)
             : ProblemResponses.Validation(result.Errors, "Kullanıcı eklenemedi.");
+    }
+
+    /// <summary>
+    /// Spec 0023, R-5: rol seçilmezse ya da rol yoksa 400 (alan: roleId); kullanıcı yoksa 404; kendi rolü ve son aktif Süper
+    /// Admin 409, sebep başlıkta (plan 0023, risk 6).
+    /// </summary>
+    private static async Task<IResult> ChangeRoleAsync(Guid id, ChangeRoleRequest? request, HttpContext http, ChangeUserRoleHandler handler, CancellationToken cancellationToken)
+    {
+        var actorIsSuperAdmin = http.PanelSession()?.IsSuperAdmin == true;
+        var result = await handler.HandleAsync(new ChangeUserRoleCommand(id, request?.RoleId, UserIdOf(http.User), actorIsSuperAdmin), cancellationToken);
+        if (result.IsSuccess)
+        {
+            return Results.NoContent();
+        }
+
+        var error = result.Errors[0];
+        if (error == UserErrors.NotFound)
+        {
+            return ProblemResponses.NotFound(UserErrors.NotFound.Message);
+        }
+
+        if (error == UserErrors.Forbidden)
+        {
+            return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: PanelForbiddenResultHandler.Title);
+        }
+
+        return error.Field is not null
+            ? ProblemResponses.Validation(result.Errors, "Rol değiştirilemedi.")
+            : Results.Problem(statusCode: StatusCodes.Status409Conflict, title: error.Message);
     }
 
     private static async Task<IResult> SetActiveAsync(Guid id, bool active, HttpContext http, SetUserActiveHandler handler, CancellationToken cancellationToken)

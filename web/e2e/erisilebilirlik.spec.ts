@@ -123,6 +123,10 @@ test("AC-12 giriş, kullanıcı ekleme ve şifre değiştirme yalnızca klavyeyl
   await page.keyboard.type("Klavye Kişisi");
   await tabIle(page, form.getByLabel("Başlangıç şifresi"));
   await page.keyboard.type(sifre);
+  // Spec 0023, R-6: Süper Admin rolü seçer; seçim de klavyeyle yapılır (AC-14).
+  await tabIle(page, form.getByLabel("Rol"));
+  await page.keyboard.type("Tam yetki");
+  await expect(form.getByLabel("Rol")).toHaveValue(/.+/);
   await tabIle(page, form.getByRole("button", { name: "Kullanıcı ekle" }));
   await page.keyboard.press("Enter");
   await expect(form.getByText(`${ad} eklendi.`)).toBeVisible();

@@ -13,6 +13,15 @@ internal sealed class PanelOnlyMetadata
     public static readonly PanelOnlyMetadata Instance = new();
 }
 
+/// <summary>
+/// Endpoint yalnızca Süper Admin'e açıktır: rolleri okumak ve yönetmek, kullanıcıya rol atamak (Spec 0023, R-8). Yetki
+/// listesinde bir kod değildir; "Tam yetki" dahil hiçbir özel rol bunu taşıyamaz (plan 0023, risk 1).
+/// </summary>
+internal sealed class SuperAdminOnlyMetadata
+{
+    public static readonly SuperAdminOnlyMetadata Instance = new();
+}
+
 internal static class PanelPermissionExtensions
 {
     /// <summary>Endpoint'i bir yetkiye bağlar; yetkisi olmayan panel kullanıcısı 403 alır.</summary>
@@ -24,6 +33,11 @@ internal static class PanelPermissionExtensions
     public static TBuilder RequirePermission<TBuilder>(this TBuilder builder, string code)
         where TBuilder : IEndpointConventionBuilder =>
         builder.WithMetadata(new PermissionMetadata(code)).RequireAuthorization(AuthSchemes.PanelPolicy);
+
+    /// <summary>Endpoint'i yalnızca Süper Admin'e açar (Spec 0023, R-8); panel politikasını da ekler (0022 review 1, F-1).</summary>
+    public static TBuilder RequireSuperAdmin<TBuilder>(this TBuilder builder)
+        where TBuilder : IEndpointConventionBuilder =>
+        builder.WithMetadata(SuperAdminOnlyMetadata.Instance).RequireAuthorization(AuthSchemes.PanelPolicy);
 
     /// <summary>Endpoint'i "yalnızca giriş" olarak işaretler (R-7): bağlanmamış endpoint ile karıştırılmasın diye açıkça.</summary>
     public static TBuilder AllowAnyPanelUser<TBuilder>(this TBuilder builder)
@@ -60,6 +74,14 @@ internal sealed class PanelPermissionHandler : AuthorizationHandler<PanelPermiss
         {
             context.Succeed(requirement);
         }
+        else if (endpoint?.Metadata.GetMetadata<SuperAdminOnlyMetadata>() is not null)
+        {
+            // Spec 0023, R-8: yalnızca Süper Admin. Rol bir sonraki istekte değerlendirilir (0022 R-8).
+            if (session.IsSuperAdmin)
+            {
+                context.Succeed(requirement);
+            }
+        }
         else if (endpoint?.Metadata.GetMetadata<PermissionMetadata>() is { } required && session.Has(required.Code))
         {
             context.Succeed(requirement);
@@ -84,7 +106,8 @@ internal sealed class PanelForbiddenResultHandler(ILogger<PanelForbiddenResultHa
         if (authorizeResult.Forbidden && context.PanelSession() is { } session)
         {
             var endpoint = context.GetEndpoint();
-            var required = endpoint?.Metadata.GetMetadata<PermissionMetadata>()?.Code ?? "(eşlenmemiş endpoint)";
+            var required = endpoint?.Metadata.GetMetadata<PermissionMetadata>()?.Code
+                ?? (endpoint?.Metadata.GetMetadata<SuperAdminOnlyMetadata>() is not null ? "(yalnızca Süper Admin)" : "(eşlenmemiş endpoint)");
             logger.LogWarning("Panel isteği reddedildi: {Method} {Path} için {Permission} yetkisi yok (kullanıcı {UserId}, rol {Role}).",
                 context.Request.Method, context.Request.Path, required, session.UserId, session.RoleName);
 

@@ -17,6 +17,7 @@ namespace AIHub.Api.Tests;
 public sealed class RolGecisTestleri(ContainerFixture containers)
 {
     private const string OncekiMigration = "20261201123105_IlkBaglantiVeSonAlinma";
+    private const string Spec0022Migration = "20261204073137_RollerVeYetkiler";
     private static readonly DateTimeOffset T0 = new(2026, 11, 1, 9, 0, 0, TimeSpan.Zero);
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -71,11 +72,39 @@ public sealed class RolGecisTestleri(ContainerFixture containers)
         var baglanti = await TestVerisi.BosVeritabaniAsync(containers, Ct);
         await using var factory = new AIHubFactory(containers) { ConsumerEnabled = false, MigrateOnStartup = false, PostgresConnectionOverride = baglanti };
 
-        await MigrateAsync(factory, null);
+        // Spec 0023'ün "Yetkisiz" geçişi ayrı bir migration'dır; bu test 0022'nin geçişine kadar uygular (plan 0023, D-2).
+        await MigrateAsync(factory, Spec0022Migration);
 
         await using var ds = NpgsqlDataSource.Create(baglanti);
         await using var cmd = ds.CreateCommand("SELECT count(*) FROM roles");
         Assert.Equal(2L, (long)(await cmd.ExecuteScalarAsync(Ct))!);
+    }
+
+    // Spec 0023, R-1 ve "Geçiş": sabit "Yetkisiz" rolü eklenir, yetkisi ve kullanıcısı yoktur; mevcut kullanıcıların rolü
+    // değişmez.
+    [Fact]
+    public async Task Spec0023_gecisi_yetkisiz_rolu_ekler_mevcut_kullanicilarin_rolu_degismez()
+    {
+        var baglanti = await TestVerisi.BosVeritabaniAsync(containers, Ct);
+        await using var factory = new AIHubFactory(containers) { ConsumerEnabled = false, MigrateOnStartup = false, PostgresConnectionOverride = baglanti };
+        await MigrateAsync(factory, OncekiMigration);
+        var ilk = await KullaniciEkleAsync(baglanti, "ilk", T0, aktif: true);
+        var ikinci = await KullaniciEkleAsync(baglanti, "ikinci", T0.AddMinutes(1), aktif: true);
+        await MigrateAsync(factory, Spec0022Migration);
+
+        await MigrateAsync(factory, null);
+
+        Assert.Equal(Role.SuperAdminId, await RolAsync(baglanti, ilk));
+        Assert.Equal(Role.FullAccessId, await RolAsync(baglanti, ikinci));
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AIHubDbContext>();
+        var yetkisiz = await db.Roles.SingleAsync(r => r.Id == Role.NoAccessId, Ct);
+        Assert.Equal(Role.NoAccessName, yetkisiz.Name);
+        Assert.Equal(Role.Normalize(Role.NoAccessName), yetkisiz.NormalizedName);
+        Assert.False(yetkisiz.IsSuperAdmin);
+        Assert.Empty(yetkisiz.Permissions);
+        Assert.Equal(0, await db.Users.CountAsync(u => u.RoleId == Role.NoAccessId, Ct));
+        Assert.Equal(3, await db.Roles.CountAsync(Ct));
     }
 
     private static async Task MigrateAsync(AIHubFactory factory, string? hedef)

@@ -20,7 +20,7 @@ Bu terimler **kodda da aynı (İngilizce) biçimleriyle** geçer, böylece sözl
 | Retention | Bir kaydın saklanma süresi; süre sonunda otomatik silinir | Yedekleme değil; silme politikasıdır |
 | User | Panele giriş yapan kişi: kullanıcı adı, görünen ad, şifre hash'i ve tek bir Role (ADR 0002, Spec 0004, Spec 0022) | Log gönderen servis değildir; servisler API anahtarıyla gelir (ServiceName) |
 | Permission | Sabit yetki listesinin bir öğesi: ekran başına Görüntüle ya da Yönet (ör. `log-sources.manage`) (Spec 0022, ADR 0005) | Panelden tanımlanmaz; kodla birlikte değişir. Yönet, aynı ekranın Görüntüle'sini kapsar |
-| Role | Adı olan ve Permission listesinden seçim taşıyan rol; her User'ın tam olarak bir rolü vardır (Spec 0022) | Süper Admin sabittir: bütün yetkilere sahiptir, değiştirilemez ve silinemez; rolleri yalnızca o yönetir. "Tam yetki" geçişte oluşturulan, bütün yetkileri taşıyan düzenlenebilir roldür |
+| Role | Adı olan ve Permission listesinden seçim taşıyan rol; her User'ın tam olarak bir rolü vardır (Spec 0022, Spec 0023) | İki sabit rol vardır, değiştirilemez ve silinemez: Süper Admin bütün yetkilere sahiptir ve rolleri yalnızca o yönetir; "Yetkisiz" hiçbir yetki taşımaz. "Tam yetki" geçişte oluşturulan, o andaki bütün yetkileri taşıyan düzenlenebilir ve silinebilir roldür; sonradan eklenen yetkileri kendiliğinden almaz (E-2). Rol adı kırpılır, 1–50 karakterdir ve büyük/küçük harf (Türkçe i/ı dahil) duyarsız tekildir; kullanıcısı olan rol silinemez |
 | MonitoredApp | Sağlığı izlenen uygulama: bir ServiceName ve bir sağlık adresi (Spec 0005) | Log göndermesi gerekmez; ServiceName log kayıtlarındakiyle birebir eşleşir |
 | LogSource | API anahtarıyla log gönderen uygulama: bir ServiceName ve en fazla bir aktif anahtar (Spec 0017) | MonitoredApp'ten bağımsızdır; aynı ServiceName ikisinde de olabilir. `AIHub.Api`/`AIHub.Panel` log kaynağı olamaz. Aktif/İptal durumu anahtarlardan hesaplanır. "Son log alınma", kaynağın anahtarıyla kabul edilen en son gönderimdir; en fazla 1 dk geriden gelir, anahtar değişse de korunur (Spec 0018). Bir anahtarın ilk kullanımında AIHub, `AIHub.Api` adına tek bir "bağlandı" kaydı yazar |
 | SystemActor | AIHub'ın kendi yaptığı işlemlerin "ekleyeni" (Spec 0008); sabit bir kimlik, listede görünen adı "Sistem" | Gerçek bir kullanıcı değildir, giriş yapmaz. AIHub'ın kendi kayıtları (`AIHub.Api`, `AIHub.Panel`) bununla eklenir |
@@ -47,16 +47,23 @@ Bu terimler **kodda da aynı (İngilizce) biçimleriyle** geçer, böylece sözl
     yalnızca giriş ister.
   - Rol ya da yetki değişikliği bir sonraki istekte etkilidir; yeniden giriş gerekmez.
   - Süper Admin bir kullanıcıyı yalnızca Süper Admin pasifleştirir ya da etkinleştirir.
-  - Açılışta oluşturulan ilk yönetici Süper Admin'dir. Panelden eklenen kullanıcı, rol seçimi (Spec 0023) gelene
-    kadar "Tam yetki" rolünü alır.
+  - Açılışta oluşturulan ilk yönetici Süper Admin'dir.
+  - **Rol atama (Spec 0023, R-5, R-6; 0022 R-5'teki "panelden eklenen kullanıcı 'Tam yetki' alır" kararı bununla
+    değişti):** Rolleri ve kullanıcıların rolünü yalnızca Süper Admin yönetir. Süper Admin kullanıcı eklerken rol seçmek
+    zorundadır. Süper Admin olmayan kullanıcının eklediği kullanıcı "Yetkisiz" rolünü alır; rol göndermesi reddedilir
+    (403). Süper Admin kendi rolünü değiştiremez; son aktif Süper Admin başka bir role alınamaz.
+  - **Yeni yetkiler (Spec 0023, E-2):** Koda sonradan eklenen bir yetkiyi yalnızca Süper Admin kendiliğinden alır.
+    "Tam yetki" dahil öteki roller almaz; "Tam yetki" yalnızca oluşturulduğu andaki listenin hepsini taşır. Yeni yetki
+    getiren her spec, mevcut rollere verilip verilmeyeceğini kendisi karara bağlar.
+  - "Yetkisiz" kullanıcı giriş yapar ama hiçbir ekranı okuyamaz; panelin buna göre sadeleşmesi Spec 0024'ün işidir.
   - **Geçiş (bu sürümün ilk açılışı):** Sistemde ilk oluşturulan aktif kullanıcı Süper Admin olur; hiç aktif kullanıcı
     yoksa ilk oluşturulan kullanıcı olur. Öteki bütün kullanıcılar "Tam yetki" rolüne alınır; kimsenin erişimi
     değişmez. Aktif Süper Admin yoksa API her açılışta bir uyarı loglar.
 
 ## Key domain invariants
 
-- Her zaman en az bir aktif Süper Admin vardır: son aktif Süper Admin pasifleştirilemez (Spec 0022, R-10). Yoksa
-  rolleri kimse yönetemez.
+- Her zaman en az bir aktif Süper Admin vardır: son aktif Süper Admin pasifleştirilemez (Spec 0022, R-10) ve başka
+  bir role alınamaz (Spec 0023, R-5). Yoksa rolleri kimse yönetemez.
 
 - Bir LogEntry saklandıktan sonra **değişmez**: düzeltme yeni bir kayıt olur, mevcut kayıt
   güncellenmez. Log, olmuş bir olayın kaydıdır; geçmiş düzenlenmez.

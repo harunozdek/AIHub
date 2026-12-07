@@ -80,8 +80,9 @@ Teslim iki parçadır, tek depoda: **.NET 10 backend** (`src/`) ve **Next.js yö
   - Token doğrulanınca (`OnTokenValidated`) `PanelSessionValidator` kullanıcıyı rolüyle birlikte tek sorguda okur.
     Etkin yetkileri (Yönet'in kapsadığı Görüntüle dahil; Süper Admin için hepsi) taşıyan `PanelSession`'ı
     `HttpContext.Items`'a koyar.
-  - Gereksinim endpoint metadata'sına bakar: `PermissionMetadata` (koddaki yetki) oturumda varsa, ya da
-    `PanelOnlyMetadata` ("yalnızca giriş") ise geçer; ikisi de yoksa reddeder. 403'ü
+  - Gereksinim endpoint metadata'sına bakar: `PermissionMetadata` (koddaki yetki) oturumda varsa, `PanelOnlyMetadata`
+    ("yalnızca giriş") ise ya da `SuperAdminOnlyMetadata` varken oturum Süper Admin'se (Spec 0023, plan risk 1) geçer;
+    hiçbiri yoksa reddeder. 403'ü
     `PanelForbiddenResultHandler` sabit başlıkla yazar.
   - Eşleme:
 
@@ -94,17 +95,20 @@ Teslim iki parçadır, tek depoda: **.NET 10 backend** (`src/`) ve **Next.js yö
     | `GET /api/log-sources` | `log-sources.view` |
     | `POST /api/log-sources`, `POST`/`DELETE …/{id}/key` | `log-sources.manage` |
     | `GET /api/users` | `users.view` |
-    | `POST /api/users`, `…/{id}/activate`, `…/{id}/deactivate` | `users.manage` |
+    | `POST /api/users`, `…/{id}/activate`, `…/{id}/deactivate` | `users.manage` (rol göndermek ayrıca Süper Admin ister; Spec 0023) |
+    | `GET`, `POST /api/roles`, `PUT`, `DELETE /api/roles/{id}`, `PUT /api/users/{id}/role` | yalnızca Süper Admin (Spec 0023) |
     | `GET /api/me`, `POST /api/me/password` | yalnızca giriş |
 
   - `GET /api/me` kullanıcının rol adını, Süper Admin olup olmadığını ve etkin yetki kodlarını döner; panel menüyü
     ve düğmeleri buna göre gösterir (Spec 0024). Log kabulü (API anahtarı) ve `/health` bu modelin dışındadır.
-  - `RequirePermission` ve `AllowAnyPanelUser` panel politikasını da ekler: endpoint bir grubun dışında tanımlansa
+  - `RequirePermission`, `AllowAnyPanelUser` ve `RequireSuperAdmin` panel politikasını da ekler: endpoint bir grubun dışında tanımlansa
     bile panel oturumu ve yetki ister (review 1, F-1). Eşleme testi (`YetkiEslemeTestleri`) her `/api/` ucunda hem
     metadata'yı hem panel politikasını arar.
   - Geçiş (`RollerVeYetkiler` migration'ı): iki rol sabit kimliklerle eklenir. İlk oluşturulan aktif kullanıcı (yoksa ilk
     kullanıcı) Süper Admin, öteki herkes "Tam yetki" olur, sonra `users.role_id` zorunlu yapılır. Aktif Süper Admin
     yoksa açılışta `BootstrapAdmin` uyarı loglar.
+  - Geçiş (`YetkisizRol` migration'ı, Spec 0023): sabit "Yetkisiz" rolü `Role.NoAccessId` (`…0003`) kimliğiyle ve boş
+    yetkiyle eklenir; mevcut kullanıcıların rolü değişmez.
 - **Panel okuma yüzeyi (Spec 0002):** `GET /api/panel/logs`, `/api/panel/logs/{id}` ve
   `/api/panel/services` salt okunurdur. Okuma tarafı yazma deposundan ayrı bir arayüzle
   (`ILogEntryReader`) çalışır. Testlerin kanıtladığı: panel yüzeyindeki her uç yalnızca GET kabul

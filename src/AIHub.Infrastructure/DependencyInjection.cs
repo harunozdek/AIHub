@@ -34,6 +34,7 @@ public static class DependencyInjection
         services.AddScoped<ILogEntryReader, LogEntryReader>();
         services.AddSingleton<IClock, SystemClock>();
         services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<IRoleRepository, RoleRepository>();
         services.AddScoped<ILogSourceRepository, LogSourceRepository>();
         services.AddSingleton<IApiKeyFactory, ApiKeyFactory>();
         services.AddScoped<IMonitoredAppRepository, MonitoredAppRepository>();

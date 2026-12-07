@@ -46,11 +46,12 @@ internal sealed class SahteKullaniciDeposu : IUserRepository
 
     public Task<int> CountActiveAsync(CancellationToken cancellationToken) => Task.FromResult(Users.Count(u => u.IsActive));
 
-    /// <summary>Spec 0022: geçişin eklediği iki rol; testler başka roller ekleyebilir.</summary>
+    /// <summary>Spec 0022 ve 0023: geçişlerin eklediği üç rol; testler başka roller ekleyebilir.</summary>
     public Dictionary<Guid, Role> Roles { get; } = new()
     {
         [Role.SuperAdminId] = Role.SuperAdmin(DateTimeOffset.UnixEpoch),
         [Role.FullAccessId] = Role.FullAccess(DateTimeOffset.UnixEpoch),
+        [Role.NoAccessId] = Role.NoAccess(DateTimeOffset.UnixEpoch),
     };
 
     public Task<int> CountActiveSuperAdminsAsync(CancellationToken cancellationToken) =>
@@ -102,5 +103,34 @@ internal sealed class SahteKullaniciDeposu : IUserRepository
 
         Users.Add(user);
         return user;
+    }
+}
+
+/// <summary>Rol deposu (Spec 0023): rolleri ve kullanıcıları <see cref="SahteKullaniciDeposu"/> ile paylaşır.</summary>
+internal sealed class SahteRolDeposu(SahteKullaniciDeposu kullanicilar) : IRoleRepository
+{
+    public int SaveCount { get; private set; }
+
+    public Task<IReadOnlyList<(Role Role, int UserCount)>> ListWithUserCountsAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<(Role, int)>>(
+            [.. kullanicilar.Roles.Values.Select(r => (r, kullanicilar.Users.Count(u => u.RoleId == r.Id)))]);
+
+    public Task<Role?> FindByIdAsync(Guid id, CancellationToken cancellationToken) =>
+        Task.FromResult(kullanicilar.Roles.GetValueOrDefault(id));
+
+    public Task<Role?> FindByNormalizedNameAsync(string normalizedName, CancellationToken cancellationToken) =>
+        Task.FromResult(kullanicilar.Roles.Values.SingleOrDefault(r => r.NormalizedName == normalizedName));
+
+    public Task<int> CountUsersAsync(Guid roleId, CancellationToken cancellationToken) =>
+        Task.FromResult(kullanicilar.Users.Count(u => u.RoleId == roleId));
+
+    public void Add(Role role) => kullanicilar.Roles[role.Id] = role;
+
+    public void Remove(Role role) => kullanicilar.Roles.Remove(role.Id);
+
+    public Task SaveChangesAsync(CancellationToken cancellationToken)
+    {
+        SaveCount++;
+        return Task.CompletedTask;
     }
 }

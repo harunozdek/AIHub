@@ -456,3 +456,43 @@ test("verify B-2 AC-11 silme işlenirken İşleniyor görünür, düğmeler ve �
   await expect(satir(page, ad)).toHaveCount(0);
   expect(await sql(`SELECT count(*) FROM roles WHERE name = '${ad}'`)).toBe("0");
 });
+
+test("verify B-3 AC-13 pencereler × ile kapanır, değişiklik kaydedilmez ve odak açan düğmeye döner", async ({ page }) => {
+  const ad = yeniRolAdi();
+  await girisYap(page, EKRAN);
+  await rolEkle(page, ad);
+  const kapat = () => pencere(page).getByRole("button", { name: "Kapat" }).click();
+
+  await arti(page).click();
+  await adAlani(page).fill(`${ad}-x`);
+  await kapat();
+  await expect(pencere(page)).toHaveCount(0);
+  expect(await kapanistanSonraOdakta(page, arti(page)), "× sonrası odak + düğmesinde").toBe(true);
+
+  const duzenle = satir(page, ad).getByRole("button", { name: `${ad}: Düzenle` });
+  await duzenle.click();
+  await adAlani(page).fill(`${ad}-x`);
+  await kapat();
+  await expect(pencere(page)).toHaveCount(0);
+  expect(await kapanistanSonraOdakta(page, duzenle), "× sonrası odak Düzenle'de").toBe(true);
+
+  const sil = satir(page, ad).getByRole("button", { name: `${ad}: Sil` });
+  await sil.click();
+  await kapat();
+  await expect(pencere(page)).toHaveCount(0);
+  expect(await kapanistanSonraOdakta(page, sil), "× sonrası odak Sil'de").toBe(true);
+  expect(await sql(`SELECT count(*) FROM roles WHERE name LIKE '${ad}%'`)).toBe("1");
+
+  // Kullanıcılar ekranında Rolü değiştir penceresi.
+  const kullanici = yeniKullaniciAdi();
+  await page.goto(appUrl("/kullanicilar"));
+  await kullaniciEkleUi(page, kullanici, SIFRE);
+  const degistir = page.getByRole("button", { name: `${kullanici}: Rolü değiştir` });
+  await degistir.click();
+  const p = page.getByRole("dialog", { name: "Rolü değiştir" });
+  await p.getByRole("radio", { name: "Yetkisiz" }).check();
+  await p.getByRole("button", { name: "Kapat" }).click();
+  await expect(p).toHaveCount(0);
+  expect(await kapanistanSonraOdakta(page, degistir), "× sonrası odak Rolü değiştir'de").toBe(true);
+  expect(await sql(`SELECT r.name FROM users u JOIN roles r ON r.id = u.role_id WHERE u.user_name = '${kullanici}'`)).toBe("Tam yetki");
+});
